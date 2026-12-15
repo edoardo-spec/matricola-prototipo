@@ -69,6 +69,8 @@ h1,h2,h3{font-family:var(--f-display);margin:0;font-stretch:88%}
 .qlist{display:grid;gap:8px}
 .q{padding:10px 14px;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start}
 .q .n{font-family:var(--f-display);font-weight:900;font-size:18px}
+#f-q[data-type=aperta] .only-scelta,#f-q[data-type=scelta] .only-aperta{display:none}
+.tabs{flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -95,10 +97,10 @@ async function enter(){
 }
 async function loadAll(){
   const q=(t,o)=>sb.from(t).select("*").order(o||"sort",{ascending:true});
-  const r=await Promise.all([q("subjects"),q("universities"),q("courses"),q("lessons"),sb.from("exams").select("*").order("year",{ascending:false}),sb.from("questions").select("*").order("n",{ascending:true})]);
+  const r=await Promise.all([q("subjects"),q("universities"),q("courses"),q("lessons"),sb.from("exams").select("*").order("year",{ascending:false}),sb.from("questions").select("*").order("n",{ascending:true}),q("flashcards"),sb.from("sources").select("*").order("title",{ascending:true})]);
   const bad=r.find(x=>x.error);if(bad){st.msg="Errore nel caricamento: "+bad.error.message;render();return}
-  const [subjects,unis,courses,lessons,exams,questions]=r.map(x=>x.data);
-  st.D={subjects,unis,courses,lessons,exams,questions};render();
+  const [subjects,unis,courses,lessons,exams,questions,cards,sources]=r.map(x=>x.data);
+  st.D={subjects,unis,courses,lessons,exams,questions,cards,sources};render();
 }
 
 /* ---------- Viste ---------- */
@@ -116,6 +118,9 @@ function vLogin(){
 }
 function vDenied(){return head()+`<div class="card login"><h1 style="font-size:26px">Account non abilitato</h1><p>L'email <b>${esc(st.email)}</b> non è nella tabella <code>admins</code> su Supabase. Aggiungila lì e poi ricarica la pagina.</p><button class="btn" data-a="logout">Esci</button></div>`}
 
+function srcSelect(cur){return `<div class="field"><label>Fonte ufficiale</label><select name="source_id"><option value="">Nessuna</option>${st.D.sources.map(x=>`<option value="${esc(x.id)}" ${cur===x.id?"selected":""}>${esc(x.title)} · ${esc(x.publisher)}</option>`).join("")}</select></div>`}
+const kwText=k=>(k||[]).join(", ");
+const kwParse=t=>t.split(",").map(x=>x.trim()).filter(Boolean);
 function sw(on,act,id){return `<button class="sw" role="switch" aria-checked="${on}" data-a="${act}" data-id="${esc(id)}"><span class="tr"></span>${on?"Visibile":"Nascosta"}</button>`}
 
 function vLessons(){
@@ -141,6 +146,7 @@ function vLessonForm(){
     <div class="field"><label>Ordine</label><input name="sort" type="number" value="${esc(l.sort||0)}"></div>
    </div>
    <div class="field"><label>Sommario</label><input name="summary" value="${esc(l.summary)}"></div>
+   ${srcSelect(l.source_id)}
    <div class="field"><label>Testo</label><textarea class="body" name="body">${esc(l.body)}</textarea>
     <span class="hint">Una riga vuota separa i paragrafi. "## " per un titoletto, "- " per un elenco, "> " per un riquadro esempio, **parola** per il grassetto.</span></div>
    <label class="sw" style="justify-self:start"><input type="checkbox" name="published" ${l.published!==false?"checked":""}> Visibile nell'app</label>
@@ -189,15 +195,20 @@ function vExamForm(){
   </form>
   ${e.id?`<div class="group"><div style="display:flex;justify-content:space-between;align-items:center"><h3>Domande <span class="hint">${qs.length}</span></h3><button class="btn y sm" data-a="newQ">+ Nuova domanda</button></div>
    ${st.edit.q?vQForm():""}
-   <div class="qlist">${qs.map(q=>`<div class="card q"><span class="n">${q.n}</span><div><div style="font-weight:700">${esc(q.prompt)}</div><div class="hint">Giusta: ${esc(q.options[q.answer])}${q.topic?" · "+esc(q.topic):""}</div></div><div class="acts"><button class="btn sm" data-a="editQ" data-id="${q.id}">Modifica</button></div></div>`).join("")||`<div class="card empty">Ancora nessuna domanda.</div>`}</div>
+   <div class="qlist">${qs.map(q=>`<div class="card q"><span class="n">${q.n}</span><div><div style="font-weight:700">${esc(q.prompt)}</div><div class="hint">${q.type==="aperta"?"<span class=\"tag y\">Aperta</span> "+esc((q.keywords||[]).length)+" concetti chiave":"Giusta: "+esc((q.options||[])[q.answer])}${q.topic?" · "+esc(q.topic):""}${q.source_id?"":" · <b>senza fonte</b>"}</div></div><div class="acts"><button class="btn sm" data-a="editQ" data-id="${q.id}">Modifica</button></div></div>`).join("")||`<div class="card empty">Ancora nessuna domanda.</div>`}</div>
   </div>`:""}`;
 }
 function vQForm(){
   const D=st.D,q=st.edit.q,opts=(q.options||[]).concat(["","","","",""]).slice(0,5);
-  return `<form class="card form" id="f-q" style="background:#fff">
+  const ty=q.type==="aperta"?"aperta":"scelta";
+  return `<form class="card form" id="f-q" data-type="${ty}" style="background:#fff">
    <div class="formhead"><h3>${q.id?"Modifica domanda":"Nuova domanda"}</h3><button type="button" class="btn sm" data-a="cancelQ">Annulla</button></div>
+   <div class="field"><label>Tipo di domanda</label><select name="type" data-a="qType"><option value="scelta" ${ty==="scelta"?"selected":""}>A crocette</option><option value="aperta" ${ty==="aperta"?"selected":""}>Aperta (scritta o a voce)</option></select></div>
    <div class="field"><label>Testo della domanda</label><textarea name="prompt" required>${esc(q.prompt)}</textarea></div>
-   <div class="field"><label>Risposte (segna quella giusta, lascia vuote quelle che non servono)</label>
+   <div class="field only-aperta"><label>Risposta attesa</label><textarea name="expected_answer" style="min-height:70px">${esc(q.expected_answer||"")}</textarea></div>
+   <div class="field only-aperta"><label>Concetti chiave per il confronto</label><input name="keywords" value="${esc(kwText(q.keywords))}" placeholder="domanda, destra|sposta, prezzo">
+    <span class="hint">Separati da virgola. Per i sinonimi usa | (es. aumenta|cresce). La risposta dello studente è giudicata in base a quanti concetti contiene: dal 60% in su è corretta.</span></div>
+   <div class="field only-scelta"><label>Risposte (segna quella giusta, lascia vuote quelle che non servono)</label>
     <div class="opts">${opts.map((o,i)=>`<div class="optrow"><input type="radio" name="answer" value="${i}" ${q.answer===i?"checked":""} aria-label="Risposta giusta ${"ABCDE"[i]}"><input name="opt${i}" value="${esc(o)}" placeholder="Risposta ${"ABCDE"[i]}" style="border:2.5px solid var(--ink);border-radius:10px;padding:8px 10px;font:inherit"></div>`).join("")}</div></div>
    <div class="field"><label>Spiegazione</label><textarea name="explanation" style="min-height:60px">${esc(q.explanation)}</textarea></div>
    <div class="grid3">
@@ -205,9 +216,57 @@ function vQForm(){
     <div class="field"><label>Materia (per l'allenamento)</label><select name="subject_id"><option value="">Nessuna</option>${D.subjects.map(s=>`<option value="${s.id}" ${q.subject_id===s.id?"selected":""}>${esc(s.name)}</option>`).join("")}</select></div>
     <div class="field"><label>Numero</label><input name="n" type="number" min="1" value="${esc(q.n)}"></div>
    </div>
+   ${srcSelect(q.source_id)}
    <div style="display:flex;gap:10px;justify-content:space-between">
     ${q.id?`<button type="button" class="btn danger" data-a="delQ" data-id="${q.id}">Elimina domanda</button>`:"<span></span>"}
     <button class="btn y" ${st.busy?"disabled":""}>Salva domanda</button>
+   </div>
+  </form>`;
+}
+
+function cardGroup(c){const D=st.D;if(c.exam_id){const e=D.exams.find(x=>x.id===c.exam_id);const u=e&&D.unis.find(x=>x.id===e.university_id);return e?"Esame · "+examLabel(e)+(u?" · "+u.short:""):"Esame"}const s=D.subjects.find(x=>x.id===c.subject_id);return "Materia · "+(s?s.name:"—")}
+function vCards(){
+  const D=st.D,groups={};D.cards.forEach(c=>{const g=cardGroup(c);(groups[g]=groups[g]||[]).push(c)});
+  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><p class="hint" style="margin:0">Carte per ripassare gli orali. Lo studente può rispondere scrivendo o a voce: la risposta viene confrontata con i concetti chiave.</p><button class="btn y" data-a="newCard">+ Nuova flashcard</button></div>
+  ${Object.keys(groups).sort().map(g=>`<div class="group"><h3>${esc(g)} <span class="hint">${groups[g].length}</span></h3>
+   ${groups[g].map(c=>`<div class="card row"><div><div class="t">${esc(c.front)}</div><div class="s">${esc((c.back||"").slice(0,90))}${(c.back||"").length>90?"…":""}${c.source_id?"":" · <b>senza fonte</b>"}</div></div>${sw(c.published,"pubCard",c.id)}<div class="acts"><button class="btn sm" data-a="editCard" data-id="${c.id}">Modifica</button></div></div>`).join("")}</div>`).join("")||`<div class="card empty">Nessuna flashcard.</div>`}`;
+}
+function vCardForm(){
+  const D=st.D,c=st.edit.item;
+  return `<form class="card form" id="f-card">
+   <div class="formhead"><h2>${c.id?"Modifica flashcard":"Nuova flashcard"}</h2><button type="button" class="btn sm" data-a="cancel">Annulla</button></div>
+   <div class="grid2">
+    <div class="field"><label>Esame (per l'orale)</label><select name="exam_id"><option value="">Nessuno</option>${D.exams.map(e=>{const u=D.unis.find(x=>x.id===e.university_id);return `<option value="${e.id}" ${c.exam_id===e.id?"selected":""}>${esc(examLabel(e))} · ${esc(u?u.short:"")} ${e.year}</option>`}).join("")}</select></div>
+    <div class="field"><label>oppure Materia</label><select name="subject_id"><option value="">Nessuna</option>${D.subjects.map(s=>`<option value="${s.id}" ${c.subject_id===s.id?"selected":""}>${esc(s.name)}</option>`).join("")}</select></div>
+   </div>
+   <div class="field"><label>Fronte (la domanda)</label><textarea name="front" style="min-height:60px" required>${esc(c.front)}</textarea></div>
+   <div class="field"><label>Retro (la risposta attesa)</label><textarea name="back" style="min-height:80px" required>${esc(c.back)}</textarea></div>
+   <div class="field"><label>Concetti chiave per il confronto</label><input name="keywords" value="${esc(kwText(c.keywords))}" placeholder="variazione percentuale, quantit|domanda, prezzo">
+    <span class="hint">Separati da virgola, sinonimi con |. Lascia vuoto se non vuoi il confronto automatico.</span></div>
+   <div class="grid2">${srcSelect(c.source_id)}<div class="field"><label>Ordine</label><input name="sort" type="number" value="${esc(c.sort||0)}"></div></div>
+   <label class="sw" style="justify-self:start"><input type="checkbox" name="published" ${c.published!==false?"checked":""}> Visibile nell'app</label>
+   <div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap">
+    ${c.id?`<button type="button" class="btn danger" data-a="delCard" data-id="${c.id}">Elimina flashcard</button>`:"<span></span>"}
+    <button class="btn y" ${st.busy?"disabled":""}>Salva</button>
+   </div>
+  </form>`;
+}
+function vSources(){
+  const D=st.D,used=id=>D.questions.filter(q=>q.source_id===id).length+D.cards.filter(c=>c.source_id===id).length+D.lessons.filter(l=>l.source_id===id).length;
+  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><p class="hint" style="margin:0">La base di conoscenza: fonti pubbliche e ufficiali (università, enti, istituzioni). Ogni domanda e flashcard ne cita una.</p><button class="btn y" data-a="newSource">+ Nuova fonte</button></div>
+  <div class="group">${D.sources.map(x=>`<div class="card row"><div><div class="t">${esc(x.title)}</div><div class="s">${esc(x.publisher)} · <a href="${esc(x.url)}" target="_blank" rel="noopener">apri</a> · usata ${used(x.id)} volte</div></div><span></span><div class="acts"><button class="btn sm" data-a="editSource" data-id="${esc(x.id)}">Modifica</button></div></div>`).join("")||`<div class="card empty">Nessuna fonte.</div>`}</div>`;
+}
+function vSourceForm(){
+  const x=st.edit.item;
+  return `<form class="card form" id="f-src">
+   <div class="formhead"><h2>${x.id?"Modifica fonte":"Nuova fonte"}</h2><button type="button" class="btn sm" data-a="cancel">Annulla</button></div>
+   <div class="field"><label>Titolo</label><input name="title" value="${esc(x.title)}" required placeholder="es. Syllabus TOLC-E"></div>
+   <div class="field"><label>Ente o editore</label><input name="publisher" value="${esc(x.publisher)}" required placeholder="es. CISIA, Università Bocconi"></div>
+   <div class="field"><label>Link</label><input name="url" type="url" value="${esc(x.url)}" required placeholder="https://"></div>
+   <div class="field"><label>Nota</label><input name="note" value="${esc(x.note||"")}"></div>
+   <div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap">
+    ${x.id?`<button type="button" class="btn danger" data-a="delSource" data-id="${esc(x.id)}">Elimina fonte</button>`:"<span></span>"}
+    <button class="btn y" ${st.busy?"disabled":""}>Salva</button>
    </div>
   </form>`;
 }
@@ -219,10 +278,12 @@ function render(){
   else if(st.phase==="denied")h=vDenied();
   else if(!st.D)h=head()+`<p class="hint">${esc(st.msg||"Caricamento…")}</p>`;
   else{
-    h=head()+`<div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="${st.tab==="lessons"}" data-a="tab" data-v="lessons">Lezioni</button><button class="tab" role="tab" aria-selected="${st.tab==="exams"}" data-a="tab" data-v="exams">Esami e test</button></div>`;
+    h=head()+`<div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="${st.tab==="lessons"}" data-a="tab" data-v="lessons">Lezioni</button><button class="tab" role="tab" aria-selected="${st.tab==="exams"}" data-a="tab" data-v="exams">Esami e test</button><button class="tab" role="tab" aria-selected="${st.tab==="cards"}" data-a="tab" data-v="cards">Flashcard</button><button class="tab" role="tab" aria-selected="${st.tab==="sources"}" data-a="tab" data-v="sources">Fonti</button></div>`;
     if(st.edit&&st.edit.type==="lesson")h+=vLessonForm();
     else if(st.edit&&st.edit.type==="exam")h+=vExamForm();
-    else h+=st.tab==="lessons"?vLessons():vExams();
+    else if(st.edit&&st.edit.type==="card")h+=vCardForm();
+    else if(st.edit&&st.edit.type==="source")h+=vSourceForm();
+    else h+=({lessons:vLessons,exams:vExams,cards:vCards,sources:vSources}[st.tab])();
   }
   if(st.toast)h+=`<div class="toast" role="status">${esc(st.toast)}</div>`;
   app.innerHTML=h;
@@ -246,7 +307,7 @@ document.addEventListener("submit",async ev=>{
   if(f.id==="f-lesson"){
     const l=st.edit.item;
     const row={title:val(f,"title").trim(),subject_id:val(f,"subject_id"),kind:val(f,"kind"),source_university_id:val(f,"source_university_id")||null,
-      minutes:+val(f,"minutes")||10,level:val(f,"level"),sort:+val(f,"sort")||0,summary:val(f,"summary").trim(),body:val(f,"body"),published:f.elements.published.checked};
+      minutes:+val(f,"minutes")||10,level:val(f,"level"),sort:+val(f,"sort")||0,summary:val(f,"summary").trim(),body:val(f,"body"),source_id:val(f,"source_id")||null,published:f.elements.published.checked};
     st.busy=true;render();
     const r=l.id?await sb.from("lessons").update(row).eq("id",l.id).select().single():await sb.from("lessons").insert(row).select().single();
     st.busy=false;
@@ -268,15 +329,49 @@ document.addEventListener("submit",async ev=>{
     if(e.id)Object.assign(e,r.data);else{D.exams.unshift(r.data);st.edit.item=r.data}
     toast("Esame salvato");return;
   }
+  if(f.id==="f-card"){
+    const c=st.edit.item;
+    const row={exam_id:val(f,"exam_id")||null,subject_id:val(f,"subject_id")||null,front:val(f,"front").trim(),back:val(f,"back").trim(),
+      keywords:kwParse(val(f,"keywords")),source_id:val(f,"source_id")||null,sort:+val(f,"sort")||0,published:f.elements.published.checked};
+    if(!row.exam_id&&!row.subject_id){toast("Scegli un esame o una materia");return}
+    if(!row.front||!row.back){toast("Scrivi fronte e retro");return}
+    st.busy=true;render();
+    const r=c.id?await sb.from("flashcards").update(row).eq("id",c.id).select().single():await sb.from("flashcards").insert(row).select().single();
+    st.busy=false;
+    if(r.error){toast("Non salvata: "+r.error.message);return}
+    if(c.id)Object.assign(c,r.data);else D.cards.push(r.data);
+    st.edit=null;toast("Flashcard salvata");return;
+  }
+  if(f.id==="f-src"){
+    const x=st.edit.item;
+    const row={title:val(f,"title").trim(),publisher:val(f,"publisher").trim(),url:val(f,"url").trim(),note:val(f,"note").trim()||null};
+    if(!/^https?:\/\//.test(row.url)){toast("Il link deve iniziare con https://");return}
+    st.busy=true;render();let r;
+    if(x.id)r=await sb.from("sources").update(row).eq("id",x.id).select().single();
+    else{row.id=(row.publisher+"-"+row.title).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40)+"-"+Math.random().toString(36).slice(2,5);
+      r=await sb.from("sources").insert(row).select().single()}
+    st.busy=false;
+    if(r.error){toast("Non salvata: "+r.error.message);return}
+    if(x.id)Object.assign(x,r.data);else D.sources.push(r.data);
+    st.edit=null;toast("Fonte salvata");return;
+  }
   if(f.id==="f-q"){
     const q=st.edit.q,e=st.edit.item;
-    const raw=[0,1,2,3,4].map(i=>val(f,"opt"+i).trim());
-    const ans=f.elements.answer.value;
-    if(ans===""||!raw[+ans]){toast("Segna una risposta giusta non vuota");return}
-    const keep=raw.map((o,i)=>[o,i]).filter(x=>x[0]);
-    if(keep.length<2){toast("Servono almeno due risposte");return}
-    const row={exam_id:e.id,prompt:val(f,"prompt").trim(),options:keep.map(x=>x[0]),answer:keep.findIndex(x=>x[1]===+ans),
-      explanation:val(f,"explanation").trim(),topic:val(f,"topic").trim()||null,subject_id:val(f,"subject_id")||null,n:+val(f,"n")||1};
+    const type=val(f,"type");let row;
+    if(type==="aperta"){
+      const kw=kwParse(val(f,"keywords"));const exp=val(f,"expected_answer").trim();
+      if(!exp||!kw.length){toast("Scrivi la risposta attesa e almeno un concetto chiave");return}
+      row={type,options:null,answer:null,expected_answer:exp,keywords:kw};
+    }else{
+      const raw=[0,1,2,3,4].map(i=>val(f,"opt"+i).trim());
+      const ans=f.elements.answer.value;
+      if(ans===""||!raw[+ans]){toast("Segna una risposta giusta non vuota");return}
+      const keep=raw.map((o,i)=>[o,i]).filter(x=>x[0]);
+      if(keep.length<2){toast("Servono almeno due risposte");return}
+      row={type,options:keep.map(x=>x[0]),answer:keep.findIndex(x=>x[1]===+ans),expected_answer:null,keywords:[]};
+    }
+    Object.assign(row,{exam_id:e.id,prompt:val(f,"prompt").trim(),source_id:val(f,"source_id")||null,
+      explanation:val(f,"explanation").trim(),topic:val(f,"topic").trim()||null,subject_id:val(f,"subject_id")||null,n:+val(f,"n")||1});
     st.busy=true;render();
     const r=q.id?await sb.from("questions").update(row).eq("id",q.id).select().single():await sb.from("questions").insert(row).select().single();
     st.busy=false;
@@ -286,6 +381,7 @@ document.addEventListener("submit",async ev=>{
   }
 });
 document.addEventListener("change",ev=>{
+  if(ev.target.dataset.a==="qType"){ev.target.form.dataset.type=ev.target.value;return}
   if(ev.target.dataset.a==="uniChange"){const f=ev.target.form;const cs=st.D.courses.filter(c=>c.university_id===ev.target.value);
     f.elements.course_id.innerHTML=cs.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}
 });
@@ -306,9 +402,18 @@ document.addEventListener("click",async ev=>{
    case "newExam":st.edit={type:"exam",item:{kind:"esame",university_id:D.unis[0].id,published:true}};render();scrollTo(0,0);break;
    case "editExam":st.edit={type:"exam",item:D.exams.find(e=>e.id===id)};render();scrollTo(0,0);break;
    case "pubExam":{const e=D.exams.find(x=>x.id===id);const {error}=await sb.from("exams").update({published:!e.published}).eq("id",id);if(error){toast("Errore: "+error.message);return}e.published=!e.published;toast(e.published?"Esame visibile":"Esame nascosto");break}
-   case "delExam":{if(!sure("Clicca di nuovo: elimina anche le domande"))return;const {error}=await sb.from("exams").delete().eq("id",id);if(error){toast("Errore: "+error.message);return}D.exams=D.exams.filter(e=>e.id!==id);D.questions=D.questions.filter(q=>q.exam_id!==id);st.edit=null;toast("Esame eliminato");break}
+   case "delExam":{if(!sure("Clicca di nuovo: elimina anche le domande"))return;const {error}=await sb.from("exams").delete().eq("id",id);if(error){toast("Errore: "+error.message);return}D.exams=D.exams.filter(e=>e.id!==id);D.questions=D.questions.filter(q=>q.exam_id!==id);D.cards=D.cards.filter(c=>c.exam_id!==id);st.edit=null;toast("Esame eliminato");break}
    case "newQ":{const n=D.questions.filter(q=>q.exam_id===st.edit.item.id).length+1;st.edit.q={n,options:[],answer:0};render();break}
    case "editQ":st.edit.q=D.questions.find(q=>q.id===id);render();break;
+   case "newCard":st.edit={type:"card",item:{published:true,keywords:[]}};render();scrollTo(0,0);break;
+   case "editCard":st.edit={type:"card",item:D.cards.find(c=>c.id===id)};render();scrollTo(0,0);break;
+   case "pubCard":{const c=D.cards.find(x=>x.id===id);const {error}=await sb.from("flashcards").update({published:!c.published}).eq("id",id);if(error){toast("Errore: "+error.message);return}c.published=!c.published;toast(c.published?"Flashcard visibile":"Flashcard nascosta");break}
+   case "delCard":{if(!sure("Clicca di nuovo per eliminare"))return;const {error}=await sb.from("flashcards").delete().eq("id",id);if(error){toast("Errore: "+error.message);return}D.cards=D.cards.filter(c=>c.id!==id);st.edit=null;toast("Flashcard eliminata");break}
+   case "newSource":st.edit={type:"source",item:{}};render();scrollTo(0,0);break;
+   case "editSource":st.edit={type:"source",item:D.sources.find(x=>x.id===id)};render();scrollTo(0,0);break;
+   case "delSource":{const n=D.questions.filter(q=>q.source_id===id).length+D.cards.filter(c=>c.source_id===id).length+D.lessons.filter(l=>l.source_id===id).length;
+     if(!sure(n?`Usata ${n} volte: clicca di nuovo per eliminare`:"Clicca di nuovo per eliminare"))return;const {error}=await sb.from("sources").delete().eq("id",id);if(error){toast("Errore: "+error.message);return}
+     D.sources=D.sources.filter(x=>x.id!==id);[D.questions,D.cards,D.lessons].forEach(a=>a.forEach(o=>{if(o.source_id===id)o.source_id=null}));st.edit=null;toast("Fonte eliminata");break}
    case "cancelQ":st.edit.q=null;render();break;
    case "delQ":{if(!sure("Clicca di nuovo per eliminare"))return;const {error}=await sb.from("questions").delete().eq("id",id);if(error){toast("Errore: "+error.message);return}D.questions=D.questions.filter(q=>q.id!==id);st.edit.q=null;toast("Domanda eliminata");break}
   }
