@@ -9,3 +9,5 @@ Prototipo dimostrativo di un'app per studenti degli ultimi due anni di liceo che
 Pagina statica (`index.html`) pubblicata con GitHub Pages; i dati arrivano da Supabase con la chiave pubblicabile e accesso in sola lettura (unica scrittura consentita: i risultati anonimi delle simulazioni).
 
 Tutti i contenuti sono di esempio: le domande sono scritte nello stile dei test ufficiali, non sono domande reali d'esame.
+
+Link pubblico: https://edoardo-spec.github.io/matricola-prototipo/
