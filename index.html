@@ -200,6 +200,20 @@ button.card:active,.press:active{transform:translate(2px,2px);box-shadow:1px 1px
 .spin{width:44px;height:44px;border-radius:12px;border:3px solid var(--ink);background:var(--hl);animation:wob 1s ease-in-out infinite}
 @keyframes wob{50%{transform:rotate(90deg) scale(.85)}}
 .sample{font-size:12px;color:var(--mute);text-align:center}
+
+/* form e account */
+.field{display:grid;gap:6px}
+.field label{font-weight:700;font-size:14px}
+.field input,.field select,.field textarea{width:100%;font:inherit;border:2.5px solid var(--ink);border-radius:12px;padding:12px 13px;background:var(--card);color:var(--ink)}
+.field input:focus{outline:none;box-shadow:var(--sh)}
+.err{background:var(--kobg);border:2px solid var(--ko);border-radius:12px;padding:10px 12px;font-weight:700;font-size:14px}
+.textbtn{font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;text-align:center}
+.avatar{width:40px;height:40px;border-radius:50%;border:2.5px solid var(--ink);background:var(--hl);display:grid;place-items:center;font-family:var(--f-display);font-weight:900;font-size:15px;font-stretch:80%}
+.avatar.lg{width:72px;height:72px;font-size:28px}
+.hrow{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px 14px}
+.ename{font-family:var(--f-display);font-weight:900;font-size:19px;line-height:1.1;font-stretch:88%}
+.kindtag{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;border:2px solid var(--ink);border-radius:6px;padding:1px 6px;background:var(--card)}
+.kindtag.y{background:var(--hl)}
 </style>
 </head>
 <body>
@@ -209,21 +223,22 @@ button.card:active,.press:active{transform:translate(2px,2px);box-shadow:1px 1px
 /* ---------- Database (Supabase) ---------- */
 const SB_URL="https://zhqipbsrrnypdodfygrj.supabase.co",SB_KEY="sb_publishable_iI-DCMCu6fAI3HO0sXZjNQ_YfYPS2-4";
 let sb=null;
-try{if(window.supabase)sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false}})}catch(e){sb=null}
+try{if(window.supabase)sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,storageKey:"matricola_auth"}})}catch(e){sb=null}
 
-const store={get(k,d){try{const v=localStorage.getItem("matricola_"+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
-  set(k,v){try{localStorage.setItem("matricola_"+k,JSON.stringify(v))}catch(e){}}};
-
-const D={unis:[],courses:[],subjects:[],lessons:[],exams:[],questions:[],attempts:[]};
+const D={unis:[],courses:[],subjects:[],lessons:[],exams:[],questions:[],stats:[]};
 const S={
   status:"loading", tab:"home", stack:[],
-  profile:store.get("profile",null),
+  user:null, profile:null,
+  auth:{mode:"welcome",first:"",last:"",pw:"",err:"",busy:false},
   onb:{year:"5",areas:[]},
-  done:store.get("done",[]),           // lezioni completate
-  mine:store.get("mine",{}),           // examId -> [{score,total,at}]
-  studyKind:"all", testUni:"all", quiz:null, toast:null
+  done:[], mine:[],
+  studyKind:"all", testUni:"all", testKind:"esame", quiz:null, toast:null
 };
 const AREAS=["Economia","Diritto","Ingegneria","Psicologia","Scienze politiche","Medicina"];
+
+/* Gli studenti accedono con nome, cognome e password: l'indirizzo interno non riceve mai email. */
+const slug=t=>String(t||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"");
+const loginOf=(f,l)=>`${slug(f)}.${slug(l)}@studenti.matricola.app`;
 
 async function load(){
   S.status="loading";draw();
@@ -233,37 +248,90 @@ async function load(){
     const r=await Promise.all([q("universities"),q("courses"),q("subjects"),q("lessons"),
       sb.from("exams").select("*").order("year",{ascending:false}),
       sb.from("questions").select("*").order("n",{ascending:true}),
-      sb.from("attempts").select("exam_id,score,total")]);
+      sb.from("exam_stats").select("*")]);
     const bad=r.find(x=>x.error);if(bad)throw bad.error;
-    [D.unis,D.courses,D.subjects,D.lessons,D.exams,D.questions,D.attempts]=r.map(x=>x.data);
+    [D.unis,D.courses,D.subjects,D.lessons,D.exams,D.questions,D.stats]=r.map(x=>x.data);
+    const {data}=await sb.auth.getSession();
+    S.user=data&&data.session?data.session.user:null;
+    if(S.user)await loadMine();
     S.status="ready";
   }catch(e){S.status="error"}
   draw();
 }
+async function loadMine(){
+  const [p,l,a]=await Promise.all([
+    sb.from("profiles").select("*").eq("id",S.user.id).maybeSingle(),
+    sb.from("lesson_progress").select("lesson_id,done_at"),
+    sb.from("attempts").select("exam_id,score,total,seconds,created_at").eq("user_id",S.user.id).order("created_at",{ascending:false})]);
+  S.profile=p.data||null;
+  S.done=(l.data||[]).map(x=>x.lesson_id);
+  S.mine=a.data||[];
+}
+
+/* ---------- Account ---------- */
+function authFields(){const g=id=>document.getElementById(id);const A=S.auth;if(g("af"))A.first=g("af").value;if(g("al"))A.last=g("al").value;if(g("ap"))A.pw=g("ap").value}
+async function doAuth(){
+  authFields();const A=S.auth;
+  const f=A.first.trim(),l=A.last.trim();
+  if(slug(f).length<2||slug(l).length<2){A.err="Scrivi nome e cognome.";draw();return}
+  if(A.pw.length<8){A.err="La password deve avere almeno 8 caratteri.";draw();return}
+  A.busy=true;A.err="";draw();
+  const email=loginOf(f,l);
+  if(A.mode==="signup"){
+    const {data,error}=await sb.auth.signUp({email,password:A.pw,options:{data:{first_name:f,last_name:l}}});
+    if(error){A.busy=false;A.err=/registered|exists/i.test(error.message)?"Esiste già un account con questo nome e cognome. Accedi, oppure aggiungi il secondo nome.":"Registrazione non riuscita. Riprova tra poco.";draw();return}
+    let user=data.user,sess=data.session;
+    if(!sess){const r=await sb.auth.signInWithPassword({email,password:A.pw});if(r.error){A.busy=false;A.err="Account creato, ma l'accesso non è ancora attivo. Riprova tra poco.";draw();return}user=r.data.user}
+    S.user=user;S.profile=null;S.onb.first=f;S.onb.last=l;
+  }else{
+    const {data,error}=await sb.auth.signInWithPassword({email,password:A.pw});
+    if(error){A.busy=false;A.err="Nome, cognome o password non corretti.";draw();return}
+    S.user=data.user;await loadMine();
+  }
+  A.busy=false;A.pw="";draw("top");
+}
+async function saveProfile(){
+  const meta=(S.user.user_metadata)||{};
+  const row={id:S.user.id,first_name:S.onb.first||meta.first_name||"Studente",last_name:S.onb.last||meta.last_name||"",school_year:S.onb.year,areas:S.onb.areas.slice()};
+  if(!row.last_name)row.last_name="-";
+  const {data,error}=await sb.from("profiles").upsert(row).select().single();
+  if(error){toast("Non sono riuscito a salvare il profilo. Riprova.");return}
+  S.profile=data;draw("top");
+}
+async function logout(){await sb.auth.signOut();S.user=null;S.profile=null;S.done=[];S.mine=[];S.stack.length=0;S.tab="home";S.auth={mode:"welcome",first:"",last:"",pw:"",err:"",busy:false};draw("top")}
 
 /* ---------- Utilità ---------- */
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uni=id=>D.unis.find(u=>u.id===id);
 const course=id=>D.courses.find(c=>c.id===id);
 const subj=id=>D.subjects.find(s=>s.id===id);
+const exam=id=>D.exams.find(e=>e.id===id);
 const qOf=id=>D.questions.filter(q=>q.exam_id===id);
 const pct=(a,b)=>b?Math.round(a/b*100):0;
 const mmss=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
-function avgOf(examId){const a=D.attempts.filter(x=>x.exam_id===examId);if(!a.length)return null;return Math.round(a.reduce((s,x)=>s+x.score/x.total,0)/a.length*100)}
-function bestOf(examId){const m=S.mine[examId];if(!m||!m.length)return null;return Math.max(...m.map(x=>pct(x.score,x.total)))}
+const PALETTE=["#ffd23f","#7ad3a8","#ff8a65","#8ab4ff","#c9a7ff","#5ce1e6","#f9a8d4"];
+function topicOf(q){return q.topic||(subj(q.subject_id)||{}).name||"Altro"}
+function topicColor(name,i){const s=D.subjects.find(x=>x.name===name);return s?s.color:PALETTE[i%PALETTE.length]}
+function statOf(id){return D.stats.find(x=>x.exam_id===id)}
+function bestOf(id){const m=S.mine.filter(x=>x.exam_id===id);if(!m.length)return null;return Math.max(...m.map(x=>pct(x.score,x.total)))}
+function examName(e){return e.kind==="esame"?e.title:"Test d'ammissione"}
+function examSub(e){const c=course(e.course_id);
+  return e.kind==="esame"?[c&&c.name,e.course_year?e.course_year+"° anno":null,(e.session||"")+" "+e.year].filter(Boolean).join(" · ")
+    :[e.test_name,c&&c.name,e.year].filter(Boolean).join(" · ")}
+function when(d){const t=new Date(d);return t.toLocaleDateString("it-IT",{day:"numeric",month:"short"})+" · "+t.toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}
 function uniLogo(u,size){return `<span class="unilogo" style="background:${esc(u.color)}${size?";width:"+size+"px;height:"+size+"px;font-size:"+Math.round(size*.36)+"px":""}">${esc(u.short.slice(0,3).toUpperCase())}</span>`}
+function initials(){const p=S.profile||{};return esc(((p.first_name||"?")[0]+(p.last_name&&p.last_name!=="-"?p.last_name[0]:"")).toUpperCase())}
 function md(src){
   const inl=t=>esc(t).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/\*(.+?)\*/g,"<em>$1</em>");
   return String(src||"").trim().split(/\n\s*\n/).map(blk=>{
     let lines=blk.split("\n"),head="";
     if(lines[0].startsWith("## ")){head=`<h3>${inl(lines[0].slice(3))}</h3>`;lines=lines.slice(1);if(!lines.length)return head}
-    const b=lines.join("\n");
-    return head+(()=>{
-    if(lines.every(l=>l.startsWith("> ")))return `<div class="call">${lines.map(l=>inl(l.slice(2))).join("<br>")}</div>`;
-    if(lines.every(l=>l.startsWith("- ")))return `<ul>${lines.map(l=>`<li>${inl(l.slice(2))}</li>`).join("")}</ul>`;
-    if(lines.every(l=>/^\d+\. /.test(l)))return `<ol>${lines.map(l=>`<li>${inl(l.replace(/^\d+\. /,""))}</li>`).join("")}</ol>`;
-    return `<p>${lines.map(inl).join("<br>")}</p>`;
-    })();
+    let body;
+    if(lines.every(l=>l.startsWith("> ")))body=`<div class="call">${lines.map(l=>inl(l.slice(2))).join("<br>")}</div>`;
+    else if(lines.every(l=>l.startsWith("- ")))body=`<ul>${lines.map(l=>`<li>${inl(l.slice(2))}</li>`).join("")}</ul>`;
+    else if(lines.every(l=>/^\d+\. /.test(l)))body=`<ol>${lines.map(l=>`<li>${inl(l.replace(/^\d+\. /,""))}</li>`).join("")}</ol>`;
+    else body=`<p>${lines.map(inl).join("<br>")}</p>`;
+    return head+body;
   }).join("");
 }
 const ic={
@@ -289,24 +357,56 @@ const subjIc={
 
 /* ---------- Navigazione ---------- */
 function open(v){S.stack.push(v);try{history.pushState({d:S.stack.length},"")}catch(e){}draw("top")}
-function back(){if(S.stack.length){history.back()}}
+function back(){if(S.stack.length)history.back()}
 window.addEventListener("popstate",()=>{if(S.stack.length){const v=S.stack.pop();if(v.v==="quiz")stopTimer();draw()}});
 function toast(t){S.toast=t;draw();clearTimeout(toast.t);toast.t=setTimeout(()=>{S.toast=null;draw()},2400)}
 
-/* ---------- Schermate ---------- */
-function vOnboarding(){
-  const o=S.onb;
+/* ---------- Benvenuto e account ---------- */
+function vWelcome(){
   return `<div class="onb">
    <div class="logo"><span class="m">M</span>matricola</div>
    <div>
     <div class="stickers" aria-hidden="true">
-     <span class="stk" style="left:0;top:10px;background:#ffd23f;transform:rotate(-5deg)">TOLC-E</span>
-     <span class="stk" style="left:104px;top:52px;background:#8ab4ff;transform:rotate(4deg)">Bocconi</span>
-     <span class="stk" style="left:196px;top:4px;background:#7ad3a8;transform:rotate(-2deg)">Logica</span>
-     <span class="stk" style="left:226px;top:64px;background:#ff8a65;transform:rotate(7deg)">LUISS</span>
+     <span class="stk" style="left:0;top:10px;background:#ffd23f;transform:rotate(-5deg)">Microeconomia</span>
+     <span class="stk" style="left:150px;top:56px;background:#8ab4ff;transform:rotate(4deg)">Bocconi</span>
+     <span class="stk" style="left:206px;top:2px;background:#7ad3a8;transform:rotate(-2deg)">Statistica</span>
+     <span class="stk" style="left:18px;top:70px;background:#ff8a65;transform:rotate(3deg)">LUISS</span>
     </div>
-    <h1 class="h1">Dopo il liceo, <span class="hl">cosa ti piace?</span></h1>
-    <p class="sub" style="margin-top:12px;font-size:16px">Lezioni in stile summer school e test di ammissione delle università, per arrivare preparato.</p>
+    <h1 class="h1">Dopo il liceo, <span class="hl">arrivaci pronto.</span></h1>
+    <p class="sub" style="margin-top:12px;font-size:16px">Lezioni in stile summer school, test d'ammissione ed esami veri dei corsi universitari, per capire cosa ti aspetta.</p>
+   </div>
+   <div style="display:grid;gap:12px;margin-top:auto">
+    <button class="btn y block" data-act="authMode" data-v="signup">Crea il tuo account ${ic.go}</button>
+    <button class="btn block" data-act="authMode" data-v="login">Ho già un account</button>
+   </div>
+   <p class="sample">Prototipo con dati di esempio.</p>
+  </div>`;
+}
+function vAuth(){
+  const A=S.auth,up=A.mode==="signup";
+  return `<div class="onb">
+   <div style="display:flex;align-items:center;gap:10px"><button class="back" data-act="authMode" data-v="welcome" aria-label="Indietro">${ic.back}</button><div class="logo"><span class="m">M</span>matricola</div></div>
+   <div>
+    <h1 class="h1" style="font-size:38px">${up?`Piacere, <span class="hl">chi sei?</span>`:`Bentornato <span class="hl">a bordo.</span>`}</h1>
+    <p class="sub" style="margin-top:10px">${up?"Ti servono solo nome, cognome e una password. Così ritrovi i tuoi progressi ogni volta.":"Entra con nome, cognome e la tua password."}</p>
+   </div>
+   <form id="authf" style="display:grid;gap:14px" novalidate>
+    <div class="field"><label for="af">Nome</label><input id="af" autocomplete="given-name" value="${esc(A.first)}" required></div>
+    <div class="field"><label for="al">Cognome</label><input id="al" autocomplete="family-name" value="${esc(A.last)}" required></div>
+    <div class="field"><label for="ap">Password</label><input id="ap" type="password" autocomplete="${up?"new-password":"current-password"}" minlength="8" placeholder="Almeno 8 caratteri" required></div>
+    ${A.err?`<div class="err" role="alert">${esc(A.err)}</div>`:""}
+    <button class="btn y block" type="submit" ${A.busy?"disabled":""}>${A.busy?"Un attimo…":up?"Crea account":"Accedi"}</button>
+   </form>
+   <button class="textbtn" data-act="authMode" data-v="${up?"login":"signup"}">${up?"Hai già un account? Accedi":"Non hai un account? Registrati"}</button>
+  </div>`;
+}
+function vOnboarding(){
+  const o=S.onb,name=S.onb.first||(S.user&&S.user.user_metadata&&S.user.user_metadata.first_name)||"";
+  return `<div class="onb">
+   <div class="logo"><span class="m">M</span>matricola</div>
+   <div>
+    <h1 class="h1" style="font-size:40px">${name?esc(name)+", ":""}<span class="hl">cosa ti piace?</span></h1>
+    <p class="sub" style="margin-top:12px;font-size:16px">Scegli le aree: ti mostriamo prima gli esami e i test che contano per te.</p>
    </div>
    <div style="display:grid;gap:10px">
     <div class="kicker">Che anno fai?</div>
@@ -320,49 +420,50 @@ function vOnboarding(){
     <div class="opt-grid">${AREAS.map(a=>`<button class="opt" data-act="onbArea" data-v="${a}" aria-pressed="${o.areas.includes(a)}">${a}<span class="ck">${o.areas.includes(a)?ic.check:""}</span></button>`).join("")}</div>
    </div>
    <button class="btn y block" data-act="onbGo" style="margin-top:auto" ${o.areas.length?"":"disabled"}>Inizia ${ic.go}</button>
-   <p class="sample">Prototipo con dati di esempio.</p>
   </div>`;
 }
 
+/* ---------- Oggi ---------- */
 function myExams(){
   const areas=(S.profile&&S.profile.areas)||[];
   const cs=D.courses.filter(c=>areas.includes(c.area)).map(c=>c.id);
-  const list=D.exams.filter(e=>cs.includes(e.course_id));
+  const list=D.exams.filter(e=>cs.includes(e.course_id)).sort((a,b)=>(a.kind==="esame"?0:1)-(b.kind==="esame"?0:1));
   return list.length?list:D.exams;
-}
-function nextLesson(){
-  const areas=(S.profile&&S.profile.areas)||[];
-  return D.lessons.find(l=>!S.done.includes(l.id))||D.lessons[0];
 }
 function vHome(){
   const p=S.profile;
-  const tried=Object.keys(S.mine).length;
-  const all=Object.values(S.mine).flat();
-  const avg=all.length?Math.round(all.reduce((s,x)=>s+x.score/x.total,0)/all.length*100):null;
-  const nl=nextLesson(),ns=nl&&subj(nl.subject_id);
+  const tried=new Set(S.mine.map(x=>x.exam_id)).size;
+  const avg=S.mine.length?Math.round(S.mine.reduce((s,x)=>s+x.score/x.total,0)/S.mine.length*100):null;
+  const nl=D.lessons.find(l=>!S.done.includes(l.id)),ns=nl&&subj(nl.subject_id);
   const ex=myExams().slice(0,6);
-  return `<header class="top"><div class="logo"><span class="m">M</span>matricola</div><span class="badge">${esc(p.year)}ª superiore</span></header>
+  const last=S.mine[0];
+  return `<header class="top"><div class="logo"><span class="m">M</span>matricola</div><button class="avatar" data-act="profile" aria-label="Il tuo profilo">${initials()}</button></header>
   <div class="scroll"><div class="pad">
    <div class="goal">
     <span class="ring"></span>
-    <div class="kicker">Il tuo obiettivo</div>
-    <h2>${p.areas.map(esc).join(", ")}</h2>
+    <div class="kicker">Ciao ${esc(p.first_name)} · ${esc(p.school_year||"5")}ª superiore</div>
+    <h2>${(p.areas||[]).map(esc).join(", ")||"Il tuo percorso"}</h2>
     <div class="nums">
      <div class="n"><b>${S.done.length}/${D.lessons.length}</b><span>lezioni fatte</span></div>
      <div class="n"><b>${tried}</b><span>test provati</span></div>
-     <div class="n"><b>${avg==null?"–":avg+"%"}</b><span>media risposte</span></div>
+     <div class="n"><b>${avg==null?"–":avg+"%"}</b><span>risposte giuste</span></div>
     </div>
    </div>
+   ${last?`<section><div class="sechead"><h2 class="h2">L'ultima volta</h2><button class="link" data-act="profile">Storico</button></div>
+    <button class="card resume" data-act="exam" data-id="${esc(last.exam_id)}">
+     <span class="sq" style="background:var(--hl);font-size:14px">${pct(last.score,last.total)}%</span>
+     <span><span class="muted">${when(last.created_at)}</span><br><b>${esc(exam(last.exam_id)?examName(exam(last.exam_id)):"Simulazione")}</b></span>${ic.go}
+    </button></section>`:""}
    ${nl?`<section><div class="sechead"><h2 class="h2">Riprendi da qui</h2></div>
     <button class="card resume" data-act="lesson" data-id="${nl.id}">
-     <span class="sq" style="background:${esc(ns.color)}">${subjIc[ns.id]?`<span style="width:22px;height:22px;display:block">${subjIc[ns.id]}</span>`:""}</span>
+     <span class="sq" style="background:${esc(ns.color)}"><span style="width:22px;height:22px;display:block">${subjIc[ns.id]||""}</span></span>
      <span><span class="muted">${esc(ns.name)} · ${nl.minutes} min</span><br><b>${esc(nl.title)}</b></span>${ic.go}
     </button></section>`:""}
-   <section><div class="sechead"><h2 class="h2">Test per te</h2><button class="link" data-act="tab" data-v="test">Tutti</button></div>
-    <div class="hscroll">${ex.map(e=>{const u=uni(e.university_id),c=course(e.course_id),b=bestOf(e.id);return `
+   <section><div class="sechead"><h2 class="h2">Esami per te</h2><button class="link" data-act="tab" data-v="test">Tutti</button></div>
+    <div class="hscroll">${ex.map(e=>{const u=uni(e.university_id),b=bestOf(e.id);return `
      <button class="card tcard" data-act="exam" data-id="${e.id}">
-      <span style="display:flex;justify-content:space-between;align-items:center">${uniLogo(u)}<span class="yr">${e.year}</span></span>
-      <span><b>${esc(e.title)}</b><br><span class="muted">${esc(c?c.name:u.name)}</span></span>
+      <span style="display:flex;justify-content:space-between;align-items:center">${uniLogo(u)}<span class="kindtag ${e.kind==="esame"?"y":""}">${e.kind==="esame"?"Esame":"Ammissione"}</span></span>
+      <span><span class="ename">${esc(examName(e))}</span><br><span class="muted">${esc(u.short)} · ${esc(examSub(e))}</span></span>
       <span style="display:flex;gap:6px;flex-wrap:wrap"><span class="tag">${qOf(e.id).length} domande</span><span class="tag">${e.duration_min} min</span>${b!=null?`<span class="tag ok">Tuo: ${b}%</span>`:""}</span>
      </button>`}).join("")}</div>
    </section>
@@ -373,6 +474,35 @@ function vHome(){
   </div></div>`;
 }
 
+function vProfile(){
+  const p=S.profile;
+  const avg=S.mine.length?Math.round(S.mine.reduce((s,x)=>s+x.score/x.total,0)/S.mine.length*100):null;
+  const doneL=D.lessons.filter(l=>S.done.includes(l.id));
+  return `<div class="page">
+   <div class="phead"><button class="back" data-act="back" aria-label="Indietro">${ic.back}</button><span class="kicker">Il tuo profilo</span></div>
+   <div class="scroll"><div class="pad">
+    <div style="display:flex;gap:14px;align-items:center"><span class="avatar lg">${initials()}</span><div><h1 class="h1" style="font-size:28px">${esc(p.first_name)} ${esc(p.last_name==="-"?"":p.last_name)}</h1><span class="muted">${esc(p.school_year)}ª superiore · ${(p.areas||[]).map(esc).join(", ")}</span></div></div>
+    <div class="facts">
+     <div class="card fact"><b>${S.mine.length}</b><span>simulazioni</span></div>
+     <div class="card fact"><b>${avg==null?"–":avg+"%"}</b><span>media</span></div>
+     <div class="card fact"><b>${S.done.length}</b><span>lezioni</span></div>
+    </div>
+    <section style="display:grid;gap:10px"><h2 class="h2">Storico simulazioni</h2>
+     ${S.mine.length?S.mine.map(a=>{const e=exam(a.exam_id),u=e&&uni(e.university_id);return `<button class="card hrow" data-act="exam" data-id="${esc(a.exam_id)}">
+      ${u?uniLogo(u):""}<span><b>${esc(e?examName(e):"Simulazione")}</b><br><span class="muted">${when(a.created_at)}${a.seconds?" · "+mmss(a.seconds):""}</span></span>
+      <span class="best">${pct(a.score,a.total)}%<small>${a.score}/${a.total}</small></span></button>`}).join(""):`<div class="card empty">Ancora nessuna simulazione. Le trovi nella sezione Test.</div>`}
+    </section>
+    <section style="display:grid;gap:10px"><h2 class="h2">Lezioni completate</h2>
+     ${doneL.length?doneL.map(l=>{const s=subj(l.subject_id);return `<button class="card lrow" data-act="lesson" data-id="${l.id}"><span class="dot" style="background:${esc(s.color)};width:18px;height:18px"></span><span><b>${esc(l.title)}</b><br><span class="muted">${esc(s.name)}</span></span><span class="done-ck on">${ic.check}</span></button>`}).join(""):`<div class="card empty">Nessuna lezione completata per ora.</div>`}
+    </section>
+    <div style="display:grid;gap:10px">
+     <button class="btn block" data-act="editAreas">Cambia anno e aree</button>
+     <button class="btn block" data-act="logout">Esci</button>
+    </div>
+   </div></div></div>`;
+}
+
+/* ---------- Studia ---------- */
 function vStudy(){
   return `<header class="top"><h1 class="h1" style="font-size:32px">Studia</h1><span class="badge">${D.lessons.length} lezioni</span></header>
   <div class="scroll"><div class="pad">
@@ -384,7 +514,6 @@ function vStudy(){
     </button>`}).join("")}</div>
   </div></div>`;
 }
-
 function vSubject(id){
   const s=subj(id);if(!s)return "";
   let ls=D.lessons.filter(l=>l.subject_id===id);
@@ -407,11 +536,10 @@ function vSubject(id){
        <span><b>${esc(l.title)}</b><br><span class="muted">${l.kind==="esercitazione"?"Esercitazione":"Lezione"} · ${l.minutes} min · ${esc(l.level)}${u?" · stile "+esc(u.short):""}</span></span>
        <span class="done-ck ${on?"on":""}" aria-label="${on?"Completata":"Da fare"}">${on?ic.check:""}</span>
       </button>`}).join("")||`<div class="empty">Nessun contenuto di questo tipo.</div>`}</div>
-     ${qs?`<div class="card" style="padding:14px;display:grid;gap:8px;background:var(--card)"><b>Domande d'esame su ${esc(s.name.toLowerCase())}</b><span class="sub">${qs} domande nelle simulazioni dell'archivio test.</span><button class="btn" data-act="practice" data-id="${s.id}">Allenati su questa materia ${ic.go}</button></div>`:""}
+     ${qs?`<div class="card" style="padding:14px;display:grid;gap:8px"><b>Domande d'esame su ${esc(s.name.toLowerCase())}</b><span class="sub">${qs} domande prese da test ed esami dell'archivio.</span><button class="btn" data-act="practice" data-id="${s.id}">Allenati su questa materia ${ic.go}</button></div>`:""}
     </div>
    </div></div>`;
 }
-
 function vLesson(id){
   const l=D.lessons.find(x=>x.id===id);if(!l)return "";
   const s=subj(l.subject_id),u=uni(l.source_university_id),on=S.done.includes(l.id);
@@ -433,47 +561,48 @@ function vLesson(id){
    </div></div>`;
 }
 
+/* ---------- Test ---------- */
 function vTests(){
   const unis=S.testUni==="all"?D.unis:D.unis.filter(u=>u.id===S.testUni);
-  return `<header class="top"><h1 class="h1" style="font-size:32px">Test</h1><span class="badge">${D.exams.length} simulazioni</span></header>
+  const K=S.testKind;
+  return `<header class="top"><h1 class="h1" style="font-size:32px">Test</h1><span class="badge">${D.exams.length} prove</span></header>
   <div class="scroll"><div class="pad">
+   <div class="seg sm" role="group">${[["esame","Esami dei corsi"],["ammissione","Test d'ammissione"]].map(k=>`<button data-act="testKind" data-v="${k[0]}" aria-pressed="${K===k[0]}">${k[1]}</button>`).join("")}</div>
    <div class="chips"><button class="chip" data-act="testUni" data-v="all" aria-pressed="${S.testUni==="all"}">Tutte</button>${D.unis.map(u=>`<button class="chip" data-act="testUni" data-v="${u.id}" aria-pressed="${S.testUni===u.id}">${esc(u.short)}</button>`).join("")}</div>
-   ${unis.map(u=>{const ex=D.exams.filter(e=>e.university_id===u.id);if(!ex.length)return "";return `<section>
+   ${unis.map(u=>{const ex=D.exams.filter(e=>e.university_id===u.id&&e.kind===K);if(!ex.length)return "";return `<section>
     <div class="unihead">${uniLogo(u)}<div><b>${esc(u.name)}</b><br><span class="muted">${esc(u.city)} · ${esc(u.kind)}</span></div></div>
-    <div style="display:grid;gap:10px">${ex.map(e=>{const c=course(e.course_id),b=bestOf(e.id);return `
-     <button class="card erow" data-act="exam" data-id="${e.id}">
-      <span class="yearbox">${e.year}</span>
-      <span><b>${esc(c?c.name:e.title)}</b><br><span class="muted">${esc(e.test_name)} · ${qOf(e.id).length} domande · ${e.duration_min} min</span></span>
+    <div style="display:grid;gap:10px">${ex.map(e=>{const b=bestOf(e.id);return `
+     <button class="card erow" data-act="exam" data-id="${e.id}" style="grid-template-columns:1fr auto">
+      <span><span class="ename">${esc(examName(e))}</span><br><span class="muted">${esc(examSub(e))}</span><br><span style="display:inline-flex;gap:6px;margin-top:6px"><span class="tag">${qOf(e.id).length} domande</span><span class="tag">${e.duration_min} min</span></span></span>
       <span class="best">${b!=null?b+"%<small>il tuo</small>":ic.go}</span>
-     </button>`}).join("")}</div></section>`}).join("")}
-   <p class="sample">Le domande sono di esempio, scritte nello stile dei test ufficiali.</p>
+     </button>`}).join("")}</div></section>`}).join("")||`<div class="empty">Nessuna prova per questa università.</div>`}
+   <p class="sample">Le domande sono di esempio, scritte nello stile delle prove ufficiali.</p>
   </div></div>`;
 }
-
 function vExam(id){
-  const e=D.exams.find(x=>x.id===id);if(!e)return "";
-  const u=uni(e.university_id),c=course(e.course_id),qs=qOf(id),avg=avgOf(id),b=bestOf(id);
-  const n=D.attempts.filter(a=>a.exam_id===id).length;
-  const by={};qs.forEach(q=>{by[q.subject_id]=(by[q.subject_id]||0)+1});
-  const parts=Object.entries(by).map(([k,v])=>({s:subj(k),v}));
+  const e=exam(id);if(!e)return "";
+  const u=uni(e.university_id),c=course(e.course_id),qs=qOf(id),st=statOf(id),b=bestOf(id);
+  const by={};qs.forEach(q=>{const t=topicOf(q);by[t]=(by[t]||0)+1});
+  const parts=Object.entries(by).map(([k,v],i)=>({k,v,c:topicColor(k,i)}));
+  const mineN=S.mine.filter(x=>x.exam_id===id).length;
   return `<div class="page">
-   <div class="phead"><button class="back" data-act="back" aria-label="Indietro">${ic.back}</button><span class="kicker">${esc(e.test_name)}</span></div>
+   <div class="phead"><button class="back" data-act="back" aria-label="Indietro">${ic.back}</button><span class="kindtag ${e.kind==="esame"?"y":""}">${e.kind==="esame"?"Esame del corso":"Test d'ammissione"}</span></div>
    <div class="scroll"><div class="pad">
     <div style="display:grid;gap:10px">
      <div style="display:flex;gap:10px;align-items:center">${uniLogo(u)}<span><b>${esc(u.name)}</b><br><span class="muted">${esc(c?c.name+" · "+c.degree:"")}</span></span></div>
-     <h1 class="h1">${esc(e.title)} <span class="hl">${e.year}</span></h1>
-     <p class="sub" style="font-size:16px">${esc(e.notes)}</p>
+     <h1 class="h1">${esc(examName(e))}</h1>
+     <p class="sub" style="font-size:15px"><b>${esc(e.kind==="esame"?[e.course_year?e.course_year+"° anno":null,(e.session||"")+" "+e.year].filter(Boolean).join(" · "):e.test_name+" · "+e.year)}</b><br>${esc(e.notes)}</p>
     </div>
     <div class="facts">
      <div class="card fact"><b>${qs.length}</b><span>domande</span></div>
      <div class="card fact"><b>${e.duration_min}′</b><span>tempo reale</span></div>
-     <div class="card fact"><b>${avg==null?"–":avg+"%"}</b><span>media di ${n}</span></div>
+     <div class="card fact"><b>${st?st.avg_pct+"%":"–"}</b><span>media di ${st?st.n:0}</span></div>
     </div>
-    <section style="display:grid;gap:10px"><h2 class="h2">Cosa c'è dentro</h2>
-     <div class="mix">${parts.map(p=>`<i style="width:${p.v/qs.length*100}%;background:${esc(p.s.color)}"></i>`).join("")}</div>
-     <div class="legend">${parts.map(p=>`<span><span class="dot" style="background:${esc(p.s.color)}"></span>${esc(p.s.name)} · ${p.v}</span>`).join("")}</div>
+    <section style="display:grid;gap:10px"><h2 class="h2">Argomenti</h2>
+     <div class="mix">${parts.map(p=>`<i style="width:${p.v/qs.length*100}%;background:${esc(p.c)}"></i>`).join("")}</div>
+     <div class="legend">${parts.map(p=>`<span><span class="dot" style="background:${esc(p.c)}"></span>${esc(p.k)} · ${p.v}</span>`).join("")}</div>
     </section>
-    ${b!=null?`<div class="card" style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center"><span><b>Il tuo miglior risultato</b><br><span class="muted">${S.mine[id].length} tentativi</span></span><span class="big" style="font-size:36px">${b}%</span></div>`:""}
+    ${b!=null?`<div class="card" style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center"><span><b>Il tuo miglior risultato</b><br><span class="muted">${mineN} ${mineN>1?"tentativi":"tentativo"}</span></span><span class="big" style="font-size:36px">${b}%</span></div>`:""}
     <section style="display:grid;gap:10px"><h2 class="h2">Come vuoi esercitarti?</h2>
      <button class="card lrow" data-act="start" data-id="${id}" data-mode="learn"><span class="sq" style="background:#7ad3a8">${ic.check}</span><span><b>Con correzione</b><br><span class="muted">Vedi subito la risposta giusta e la spiegazione</span></span>${ic.go}</button>
      <button class="card lrow" data-act="start" data-id="${id}" data-mode="exam"><span class="sq" style="background:var(--hl)">${ic.clock}</span><span><b>Come all'esame</b><br><span class="muted">Timer e risultato solo alla fine</span></span>${ic.go}</button>
@@ -486,8 +615,7 @@ let tick=null;
 function stopTimer(){clearInterval(tick);tick=null}
 function startQuiz(examId,mode,subjectId,replace){
   const qs=subjectId?D.questions.filter(q=>q.subject_id===subjectId).slice().sort(()=>Math.random()-.5).slice(0,8):qOf(examId);
-  const e=D.exams.find(x=>x.id===examId);
-  S.quiz={examId,subjectId,mode,qs,i:0,ans:qs.map(()=>null),locked:qs.map(()=>false),t0:Date.now(),limit:e?e.duration_min*60:qs.length*90,done:false};
+  S.quiz={examId,subjectId,mode,qs,i:0,ans:qs.map(()=>null),locked:qs.map(()=>false),t0:Date.now(),done:false};
   if(replace){S.stack[S.stack.length-1]={v:"quiz"};draw("top")}else open({v:"quiz"});
   stopTimer();
   tick=setInterval(()=>{const el=document.getElementById("tm");if(!S.quiz||S.quiz.done){stopTimer();return}if(el)el.textContent=mmss(Math.floor((Date.now()-S.quiz.t0)/1000))},1000);
@@ -495,17 +623,17 @@ function startQuiz(examId,mode,subjectId,replace){
 function vQuiz(){
   const Q=S.quiz;if(!Q)return "";
   if(Q.done)return vResult();
-  const q=Q.qs[Q.i],s=subj(q.subject_id),a=Q.ans[Q.i],lock=Q.locked[Q.i];
-  const title=Q.subjectId?subj(Q.subjectId).name:D.exams.find(e=>e.id===Q.examId).title;
+  const q=Q.qs[Q.i],a=Q.ans[Q.i],lock=Q.locked[Q.i],t=topicOf(q);
+  const title=Q.subjectId?subj(Q.subjectId).name:examName(exam(Q.examId));
   const last=Q.i===Q.qs.length-1;
   return `<div class="page">
    <div class="qtop">
-    <div class="row"><button class="back" data-act="quitQuiz" aria-label="Esci">${ic.close}</button><b style="flex:1;font-size:14px">${esc(title)}</b><span class="timer">${ic.clock}<span id="tm">${mmss(Math.floor((Date.now()-Q.t0)/1000))}</span></span></div>
+    <div class="row"><button class="back" data-act="back" aria-label="Esci">${ic.close}</button><b style="flex:1;font-size:14px">${esc(title)}</b><span class="timer">${ic.clock}<span id="tm">${mmss(Math.floor((Date.now()-Q.t0)/1000))}</span></span></div>
     <div class="steps" style="grid-template-columns:repeat(${Q.qs.length},1fr)">${Q.qs.map((x,i)=>{let c="";if(i===Q.i)c="cur";else if(Q.mode==="learn"&&Q.locked[i])c=Q.ans[i]===x.answer?"ok":"ko";else if(Q.ans[i]!=null)c="ans";return `<i class="${c}"></i>`}).join("")}</div>
    </div>
    <div class="scroll"><div class="pad" style="padding-top:10px">
     <div class="card qcard">
-     <div style="display:flex;justify-content:space-between;gap:8px"><span class="kicker">Domanda ${Q.i+1} di ${Q.qs.length}</span>${s?`<span class="tag" style="background:${esc(s.color)};color:var(--ink)">${esc(s.name)}</span>`:""}</div>
+     <div style="display:flex;justify-content:space-between;gap:8px"><span class="kicker">Domanda ${Q.i+1} di ${Q.qs.length}</span><span class="tag" style="background:${esc(topicColor(t,0))};color:var(--ink)">${esc(t)}</span></div>
      <p class="prompt">${esc(q.prompt)}</p>
     </div>
     <div class="opts">${q.options.map((o,j)=>{let c="",mark="";if(lock){if(j===q.answer){c="ok";mark=ic.check}else if(j===a){c="ko";mark=ic.x}}return `
@@ -523,17 +651,19 @@ async function finishQuiz(){
   const Q=S.quiz;Q.done=true;stopTimer();
   Q.secs=Math.floor((Date.now()-Q.t0)/1000);
   Q.score=Q.qs.filter((q,i)=>Q.ans[i]===q.answer).length;
-  if(!Q.subjectId){
-    (S.mine[Q.examId]=S.mine[Q.examId]||[]).push({score:Q.score,total:Q.qs.length,at:Date.now()});store.set("mine",S.mine);
-    D.attempts.push({exam_id:Q.examId,score:Q.score,total:Q.qs.length});
-    if(sb){try{await sb.from("attempts").insert({exam_id:Q.examId,score:Q.score,total:Q.qs.length,seconds:Math.min(Q.secs,35999)})}catch(e){}}
-  }
   draw("top");
+  if(!Q.subjectId&&sb){
+    const row={exam_id:Q.examId,score:Q.score,total:Q.qs.length,seconds:Math.min(Q.secs,35999),user_id:S.user?S.user.id:null};
+    const {error}=await sb.from("attempts").insert(row);
+    if(!error){S.mine.unshift({...row,created_at:new Date().toISOString()});
+      const st=statOf(Q.examId);if(st){st.avg_pct=Math.round((st.avg_pct*st.n+pct(Q.score,Q.qs.length))/(st.n+1));st.n++}else D.stats.push({exam_id:Q.examId,n:1,avg_pct:pct(Q.score,Q.qs.length)})}
+    else toast("Risultato non salvato nello storico.");
+  }
 }
 function vResult(){
   const Q=S.quiz,p=pct(Q.score,Q.qs.length);
-  const by={};Q.qs.forEach((q,i)=>{const k=q.subject_id;by[k]=by[k]||[0,0];by[k][1]++;if(Q.ans[i]===q.answer)by[k][0]++});
-  const avg=Q.subjectId?null:avgOf(Q.examId);
+  const by={};Q.qs.forEach((q,i)=>{const k=topicOf(q);by[k]=by[k]||[0,0];by[k][1]++;if(Q.ans[i]===q.answer)by[k][0]++});
+  const st=Q.subjectId?null:statOf(Q.examId);
   const msg=p>=80?"Sei pronto, davvero.":p>=60?"Ci sei quasi.":p>=40?"Buona base, ora allenati.":"Si parte da qui. Va bene così.";
   return `<div class="page">
    <div class="phead"><button class="back" data-act="back" aria-label="Chiudi">${ic.close}</button><span class="kicker">Risultato</span></div>
@@ -541,10 +671,11 @@ function vResult(){
     <div class="card score" style="background:${p>=60?"#d9f2e3":"var(--hl)"}">
      <div class="big">${Q.score}<small>/${Q.qs.length}</small></div>
      <h2 class="h2">${msg}</h2>
-     <span class="muted" style="color:var(--ink2)">${p}% di risposte giuste in ${mmss(Q.secs)}${avg!=null?` · media degli studenti ${avg}%`:""}</span>
+     <span class="muted" style="color:var(--ink2)">${p}% di risposte giuste in ${mmss(Q.secs)}${st?` · media degli studenti ${st.avg_pct}%`:""}</span>
+     ${!Q.subjectId?`<span class="muted" style="color:var(--ink2)">Salvato nel tuo storico.</span>`:""}
     </div>
-    <section class="card" style="padding:14px;display:grid;gap:10px"><h2 class="h2" style="font-size:18px">Per materia</h2>
-     ${Object.entries(by).map(([k,v])=>{const s=subj(k);return `<div class="subrow"><span style="display:flex;gap:8px;align-items:center"><span class="dot" style="background:${esc(s.color)}"></span>${esc(s.name)}</span><span>${v[0]}/${v[1]}</span><div class="bar" style="grid-column:1/-1"><i style="width:${pct(v[0],v[1])}%;background:${esc(s.color)}"></i></div></div>`}).join("")}
+    <section class="card" style="padding:14px;display:grid;gap:10px"><h2 class="h2" style="font-size:18px">Per argomento</h2>
+     ${Object.entries(by).map(([k,v],i)=>{const c=topicColor(k,i);return `<div class="subrow"><span style="display:flex;gap:8px;align-items:center"><span class="dot" style="background:${esc(c)}"></span>${esc(k)}</span><span>${v[0]}/${v[1]}</span><div class="bar" style="grid-column:1/-1"><i style="width:${pct(v[0],v[1])}%;background:${esc(c)}"></i></div></div>`}).join("")}
     </section>
     <section style="display:grid;gap:10px"><h2 class="h2">Rivedi le risposte</h2>
      ${Q.qs.map((q,i)=>{const ok=Q.ans[i]===q.answer;return `<div class="card rv">
@@ -562,16 +693,16 @@ function vResult(){
 function vUnis(){
   return `<header class="top"><h1 class="h1" style="font-size:32px">Atenei</h1><span class="badge">${D.unis.length} università</span></header>
   <div class="scroll"><div class="pad">
-   <p class="sub">Corsi, test di accesso e simulazioni di ogni università.</p>
+   <p class="sub">Corsi di laurea, test di accesso ed esami di ogni università.</p>
    <div style="display:grid;gap:12px">${D.unis.map(u=>{const nc=D.courses.filter(c=>c.university_id===u.id).length,ne=D.exams.filter(e=>e.university_id===u.id).length;return `
     <button class="card ucard" data-act="uni" data-id="${u.id}">${uniLogo(u,46)}
-     <span><b style="font-size:16px">${esc(u.name)}</b><br><span class="muted">${esc(u.city)} · ${esc(u.kind)} · ${nc} corsi · ${ne} test</span></span>${ic.go}
+     <span><b style="font-size:16px">${esc(u.name)}</b><br><span class="muted">${esc(u.city)} · ${esc(u.kind)} · ${nc} corsi · ${ne} prove</span></span>${ic.go}
     </button>`}).join("")}</div>
   </div></div>`;
 }
 function vUni(id){
   const u=uni(id);if(!u)return "";
-  const cs=D.courses.filter(c=>c.university_id===id),ex=D.exams.filter(e=>e.university_id===id),ls=D.lessons.filter(l=>l.source_university_id===id);
+  const cs=D.courses.filter(c=>c.university_id===id),ls=D.lessons.filter(l=>l.source_university_id===id);
   return `<div class="page">
    <div class="phead"><button class="back" data-act="back" aria-label="Indietro">${ic.back}</button><span class="kicker">${esc(u.city)}</span></div>
    <div class="scroll">
@@ -581,13 +712,13 @@ function vUni(id){
      <p style="color:rgba(255,255,255,.88)">${esc(u.about)}</p>
     </div>
     <div class="pad" style="padding-top:18px">
-     <section style="display:grid;gap:10px"><h2 class="h2">Corsi</h2>
-      ${cs.map(c=>{const n=D.exams.filter(e=>e.course_id===c.id).length;return `<div class="card crow">
+     <section style="display:grid;gap:12px"><h2 class="h2">Corsi ed esami</h2>
+      ${cs.map(c=>{const ex=D.exams.filter(e=>e.course_id===c.id);return `<div class="card crow">
        <span class="t">${esc(c.name)}</span>
        <span style="display:flex;gap:6px;flex-wrap:wrap"><span class="tag">${esc(c.degree)}</span><span class="tag">${esc(c.language)}</span><span class="tag" style="background:var(--hl);color:var(--ink)">Accesso: ${esc(c.admission)}</span></span>
-       <span class="muted">${n?n+(n>1?" simulazioni disponibili":" simulazione disponibile"):"Simulazioni in arrivo"}</span></div>`}).join("")}
+       ${ex.length?ex.map(e=>`<button class="hrow" data-act="exam" data-id="${e.id}" style="padding:8px 0 0;border-top:2px dashed var(--soft);grid-template-columns:1fr auto"><span><b>${esc(examName(e))}</b><br><span class="muted">${esc(e.kind==="esame"?(e.course_year?e.course_year+"° anno · ":"")+(e.session||"")+" "+e.year:e.test_name+" "+e.year)}</span></span>${ic.go}</button>`).join(""):`<span class="muted">Prove in arrivo</span>`}
+      </div>`}).join("")}
      </section>
-     ${ex.length?`<section style="display:grid;gap:10px"><h2 class="h2">Simulazioni</h2>${ex.map(e=>`<button class="card erow" data-act="exam" data-id="${e.id}"><span class="yearbox">${e.year}</span><span><b>${esc(e.title)}</b><br><span class="muted">${esc((course(e.course_id)||{}).name||"")}</span></span>${ic.go}</button>`).join("")}</section>`:""}
      ${ls.length?`<section style="display:grid;gap:10px"><h2 class="h2">Lezioni in stile ${esc(u.short)}</h2>${ls.map(l=>{const s=subj(l.subject_id);return `<button class="card lrow" data-act="lesson" data-id="${l.id}"><span class="dot" style="background:${esc(s.color)};width:18px;height:18px"></span><span><b>${esc(l.title)}</b><br><span class="muted">${esc(s.name)} · ${l.minutes} min</span></span>${ic.go}</button>`}).join("")}</section>`:""}
     </div>
    </div></div>`;
@@ -596,7 +727,7 @@ function vUni(id){
 /* ---------- Render ---------- */
 const scrollMem={};
 function viewKey(){const v=S.stack[S.stack.length-1];return v?v.v+":"+(v.id||""):"tab:"+S.tab}
-function draw(reset){
+function draw(mode){
   const shell=document.getElementById("shell");
   const pick=()=>{const p=shell.querySelector(".page");return (p||shell).querySelector(".scroll")};
   const sc=pick();
@@ -604,12 +735,13 @@ function draw(reset){
   let h="";
   if(S.status==="loading")h=`<div class="loading"><div class="spin"></div><b>Carico i materiali…</b></div>`;
   else if(S.status==="error")h=`<div class="loading"><div class="logo" style="justify-content:center"><span class="m">M</span>matricola</div><b>Non riesco a raggiungere il database.</b><span class="sub">Controlla la connessione e riprova.</span><button class="btn y" data-act="reload">Riprova</button></div>`;
-  else if(!S.profile)h=vOnboarding();
+  else if(!S.user)h=S.auth.mode==="welcome"?vWelcome():vAuth();
+  else if(!S.profile||S.editAreas)h=vOnboarding();
   else{
     h=({home:vHome,study:vStudy,test:vTests,unis:vUnis}[S.tab])();
     h+=`<nav class="tabbar" role="tablist">${[["home","Oggi","home"],["study","Studia","book"],["test","Test","test"],["unis","Atenei","uni"]].map(t=>`<button class="tab" role="tab" aria-selected="${S.tab===t[0]}" data-act="tab" data-v="${t[0]}">${ic[t[2]]}${t[1]}</button>`).join("")}</nav>`;
     const v=S.stack[S.stack.length-1];
-    if(v){h+=({subject:()=>vSubject(v.id),lesson:()=>vLesson(v.id),exam:()=>vExam(v.id),quiz:vQuiz,uni:()=>vUni(v.id)}[v.v])()}
+    if(v){h+=({subject:()=>vSubject(v.id),lesson:()=>vLesson(v.id),exam:()=>vExam(v.id),quiz:vQuiz,uni:()=>vUni(v.id),profile:vProfile}[v.v])()}
   }
   if(S.toast)h+=`<div class="toast" role="status">${esc(S.toast)}</div>`;
   shell.innerHTML=h;
@@ -617,7 +749,16 @@ function draw(reset){
   if(pg&&nk!==draw.key&&!(nk.startsWith("quiz")&&String(draw.key).startsWith("quiz")))pg.classList.add("anim");
   draw.key=nk;
   const ns=pick();
-  if(ns)ns.scrollTop=reset==="top"?0:(scrollMem[draw.key]||0);
+  if(ns)ns.scrollTop=mode==="top"?0:(scrollMem[draw.key]||0);
+  const f=document.getElementById("authf");
+  if(f)f.addEventListener("submit",ev=>{ev.preventDefault();doAuth()});
+}
+
+async function toggleDone(id){
+  const i=S.done.indexOf(id);
+  if(i<0){S.done.push(id);toast("Lezione completata. Ottimo lavoro!");
+    const {error}=await sb.from("lesson_progress").insert({lesson_id:id,user_id:S.user.id});if(error&&!/duplicate/i.test(error.message))toast("Progresso non salvato. Riprova.")}
+  else{S.done.splice(i,1);draw();await sb.from("lesson_progress").delete().eq("lesson_id",id).eq("user_id",S.user.id)}
 }
 
 document.addEventListener("click",ev=>{
@@ -626,9 +767,13 @@ document.addEventListener("click",ev=>{
   const Q=S.quiz;
   switch(a){
    case "reload":load();break;
+   case "authMode":authFields();S.auth.mode=v;S.auth.err="";draw("top");break;
    case "onbYear":S.onb.year=v;draw();break;
    case "onbArea":{const l=S.onb.areas;l.includes(v)?l.splice(l.indexOf(v),1):l.push(v);draw();break}
-   case "onbGo":S.profile={year:S.onb.year,areas:S.onb.areas.slice()};store.set("profile",S.profile);draw("top");break;
+   case "onbGo":S.editAreas=false;saveProfile();break;
+   case "editAreas":S.onb.year=S.profile.school_year||"5";S.onb.areas=(S.profile.areas||[]).slice();S.onb.first=S.profile.first_name;S.onb.last=S.profile.last_name;S.stack.length=0;S.editAreas=true;draw("top");break;
+   case "logout":logout();break;
+   case "profile":open({v:"profile"});break;
    case "tab":S.stack.length=0;S.tab=v;draw("top");break;
    case "back":back();break;
    case "subject":open({v:"subject",id});break;
@@ -638,7 +783,8 @@ document.addEventListener("click",ev=>{
    case "uni":open({v:"uni",id});break;
    case "kind":S.studyKind=v;draw();break;
    case "testUni":S.testUni=v;draw();break;
-   case "toggleDone":{const i=S.done.indexOf(id);if(i<0){S.done.push(id);toast("Lezione completata. Ottimo lavoro!")}else{S.done.splice(i,1);draw()}store.set("done",S.done);break}
+   case "testKind":S.testKind=v;draw();break;
+   case "toggleDone":toggleDone(id);break;
    case "start":startQuiz(id,b.dataset.mode);break;
    case "practice":startQuiz(null,"learn",id);break;
    case "pick":if(!Q.locked[Q.i]){Q.ans[Q.i]=+v;draw()}break;
@@ -646,7 +792,6 @@ document.addEventListener("click",ev=>{
    case "nextQ":Q.i++;draw("top");break;
    case "prevQ":Q.i--;draw("top");break;
    case "finish":{const miss=Q.ans.filter(x=>x==null).length;if(Q.mode==="exam"&&miss&&!b.dataset.sure){b.dataset.sure=1;b.textContent=`${miss} senza risposta. Consegna?`;return}finishQuiz();break}
-   case "quitQuiz":back();break;
    case "retry":{const o=S.quiz;startQuiz(o.examId,o.mode,o.subjectId,true);break}
   }
 });

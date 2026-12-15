@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Matricola · Gestione materiali</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,500..900&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f6f3ea;--card:#fffdf7;--ink:#17152e;--ink2:#46435f;--mute:#77738c;--soft:#e9e4d6;--hl:#ffd23f;--ok:#1d9a5b;--okbg:#d9f2e3;--ko:#e0473b;--kobg:#fde2dd;
+ --f-display:"Anybody","Arial Narrow",sans-serif;--f-body:"Atkinson Hyperlegible","Helvetica Neue",Arial,sans-serif;--sh:3px 3px 0 var(--ink)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:3px solid #4a6cff;outline-offset:2px}
+h1,h2,h3{font-family:var(--f-display);margin:0;font-stretch:88%}
+.wrap{max-width:980px;margin:0 auto;padding:24px 20px 60px;display:grid;gap:20px}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:8px;font-family:var(--f-display);font-weight:900;font-size:22px;font-stretch:80%}
+.logo .m{width:30px;height:30px;border-radius:9px;background:var(--hl);border:2.5px solid var(--ink);display:grid;place-items:center;font-size:17px;transform:rotate(-6deg)}
+.logo small{font-family:var(--f-body);font-weight:700;font-size:13px;color:var(--mute);margin-left:6px}
+.card{background:var(--card);border:2.5px solid var(--ink);border-radius:16px;box-shadow:var(--sh)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:2.5px solid var(--ink);border-radius:12px;padding:9px 14px;font-weight:700;background:var(--card);box-shadow:2px 2px 0 var(--ink)}
+.btn:active{transform:translate(2px,2px);box-shadow:none}
+.btn.y{background:var(--hl)}.btn.dark{background:var(--ink);color:#fff}.btn.sm{padding:5px 10px;font-size:13px}
+.btn.danger{border-color:var(--ko);color:var(--ko);box-shadow:2px 2px 0 var(--ko)}
+.btn:disabled{opacity:.5;pointer-events:none}
+.tabs{display:flex;gap:8px}
+.tab{border:2.5px solid var(--ink);border-radius:999px;padding:7px 16px;font-weight:700;background:var(--card)}
+.tab[aria-selected=true]{background:var(--ink);color:#fff}
+.login{max-width:420px;margin:8vh auto 0;padding:24px;display:grid;gap:14px}
+.field{display:grid;gap:5px}
+.field label{font-weight:700;font-size:13.5px}
+.field input,.field select,.field textarea{width:100%;font:inherit;border:2.5px solid var(--ink);border-radius:10px;padding:9px 11px;background:#fff;color:var(--ink)}
+.field textarea{min-height:90px;resize:vertical}
+.field textarea.body{min-height:280px;font-family:ui-monospace,Menlo,monospace;font-size:13.5px}
+.hint{font-size:12.5px;color:var(--mute)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:640px){.grid2,.grid3{grid-template-columns:1fr}}
+.msg{border-radius:10px;padding:10px 12px;font-weight:700;font-size:14px}
+.msg.err{background:var(--kobg);border:2px solid var(--ko)}
+.msg.ok{background:var(--okbg);border:2px solid var(--ok)}
+.group{display:grid;gap:8px}
+.group h3{font-size:18px;display:flex;align-items:center;gap:8px}
+.dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--ink);display:inline-block}
+.row{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:10px 14px}
+.row .t{font-weight:700}
+.row .s{font-size:13px;color:var(--mute)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.sw{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:13px}
+.sw .tr{width:40px;height:24px;border-radius:999px;border:2.5px solid var(--ink);background:var(--soft);position:relative}
+.sw .tr::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:var(--ink);transition:transform .12s}
+.sw[aria-checked=true] .tr{background:var(--ok);border-color:var(--ink)}
+.sw[aria-checked=true] .tr::after{transform:translateX(16px);background:#fff}
+.form{padding:20px;display:grid;gap:14px}
+.formhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.opts{display:grid;gap:8px}
+.optrow{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center}
+.optrow input[type=radio]{width:20px;height:20px;accent-color:var(--ink)}
+.tag{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700;background:var(--soft);color:var(--ink2)}
+.tag.y{background:var(--hl);color:var(--ink)}
+.tag.off{background:var(--kobg);color:#9b2a20}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 16px;font-weight:700;box-shadow:3px 3px 0 var(--hl);z-index:10}
+.empty{padding:16px;color:var(--mute);text-align:center}
+.qlist{display:grid;gap:8px}
+.q{padding:10px 14px;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start}
+.q .n{font-family:var(--f-display);font-weight:900;font-size:18px}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script>
+const SB_URL="https://zhqipbsrrnypdodfygrj.supabase.co",SB_KEY="sb_publishable_iI-DCMCu6fAI3HO0sXZjNQ_YfYPS2-4";
+const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,storageKey:"matricola_admin"}});
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const app=document.getElementById("app");
+const st={phase:"loading",email:"",msg:"",kind:"err",busy:false,tab:"lessons",D:null,edit:null,toast:""};
+
+function toast(t){st.toast=t;render();clearTimeout(toast.t);toast.t=setTimeout(()=>{st.toast="";render()},2200)}
+function head(){return `<div class="head"><div class="logo"><span class="m">M</span>matricola<small>Gestione materiali</small></div>${st.phase==="admin"?`<div style="display:flex;gap:10px;align-items:center"><span class="hint">${esc(st.email)}</span><button class="btn sm" data-a="logout">Esci</button></div>`:""}</div>`}
+
+async function boot(){
+  const {data}=await sb.auth.getSession();
+  if(data.session){st.email=data.session.user.email;await enter()}else{st.phase="login";render()}
+}
+async function enter(){
+  const {data,error}=await sb.rpc("is_admin");
+  if(error||!data){st.phase="denied";render();return}
+  st.phase="admin";await loadAll();
+}
+async function loadAll(){
+  const q=(t,o)=>sb.from(t).select("*").order(o||"sort",{ascending:true});
+  const r=await Promise.all([q("subjects"),q("universities"),q("courses"),q("lessons"),sb.from("exams").select("*").order("year",{ascending:false}),sb.from("questions").select("*").order("n",{ascending:true})]);
+  const bad=r.find(x=>x.error);if(bad){st.msg="Errore nel caricamento: "+bad.error.message;render();return}
+  const [subjects,unis,courses,lessons,exams,questions]=r.map(x=>x.data);
+  st.D={subjects,unis,courses,lessons,exams,questions};render();
+}
+
+/* ---------- Viste ---------- */
+function vLogin(){
+  const first=st.phase==="first";
+  return head()+`<form class="card login" id="f-login">
+   <h1 style="font-size:28px">${first?"Crea la password":"Accesso admin"}</h1>
+   <p class="hint" style="margin:0">${first?"Usa l'email che è nella tabella admins su Supabase. Non viene inviata nessuna email.":"Solo le email indicate nella tabella admins possono gestire i materiali."}</p>
+   <div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="username" value="${esc(st.email)}" required></div>
+   <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="${first?"new-password":"current-password"}" minlength="8" required></div>
+   ${st.msg?`<div class="msg ${st.kind}">${esc(st.msg)}</div>`:""}
+   <button class="btn y" ${st.busy?"disabled":""}>${first?"Crea e accedi":"Accedi"}</button>
+   <button type="button" class="hint" style="text-decoration:underline" data-a="${first?"toLogin":"toFirst"}">${first?"Ho già una password":"Prima volta? Crea la password"}</button>
+  </form>`;
+}
+function vDenied(){return head()+`<div class="card login"><h1 style="font-size:26px">Account non abilitato</h1><p>L'email <b>${esc(st.email)}</b> non è nella tabella <code>admins</code> su Supabase. Aggiungila lì e poi ricarica la pagina.</p><button class="btn" data-a="logout">Esci</button></div>`}
+
+function sw(on,act,id){return `<button class="sw" role="switch" aria-checked="${on}" data-a="${act}" data-id="${esc(id)}"><span class="tr"></span>${on?"Visibile":"Nascosta"}</button>`}
+
+function vLessons(){
+  const D=st.D;
+  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><p class="hint" style="margin:0">Le lezioni nascoste non compaiono nell'app degli studenti.</p><button class="btn y" data-a="newLesson">+ Nuova lezione</button></div>
+  ${D.subjects.map(s=>{const ls=D.lessons.filter(l=>l.subject_id===s.id);return `<div class="group"><h3><span class="dot" style="background:${esc(s.color)}"></span>${esc(s.name)} <span class="hint">${ls.length}</span></h3>
+   ${ls.map(l=>`<div class="card row"><div><div class="t">${esc(l.title)}</div><div class="s">${l.kind==="esercitazione"?"Esercitazione":"Lezione"} · ${l.minutes} min · ${esc(l.level)}</div></div>${sw(l.published,"pubLesson",l.id)}<div class="acts"><button class="btn sm" data-a="editLesson" data-id="${l.id}">Modifica</button></div></div>`).join("")||`<div class="card empty">Nessuna lezione.</div>`}
+  </div>`}).join("")}`;
+}
+function vLessonForm(){
+  const D=st.D,l=st.edit.item;
+  return `<form class="card form" id="f-lesson">
+   <div class="formhead"><h2>${l.id?"Modifica lezione":"Nuova lezione"}</h2><button type="button" class="btn sm" data-a="cancel">Annulla</button></div>
+   <div class="field"><label>Titolo</label><input name="title" value="${esc(l.title)}" required></div>
+   <div class="grid3">
+    <div class="field"><label>Materia</label><select name="subject_id">${D.subjects.map(s=>`<option value="${s.id}" ${l.subject_id===s.id?"selected":""}>${esc(s.name)}</option>`).join("")}</select></div>
+    <div class="field"><label>Tipo</label><select name="kind"><option value="lezione" ${l.kind==="lezione"?"selected":""}>Lezione</option><option value="esercitazione" ${l.kind==="esercitazione"?"selected":""}>Esercitazione</option></select></div>
+    <div class="field"><label>Stile ateneo</label><select name="source_university_id"><option value="">Nessuno</option>${D.unis.map(u=>`<option value="${u.id}" ${l.source_university_id===u.id?"selected":""}>${esc(u.short)}</option>`).join("")}</select></div>
+   </div>
+   <div class="grid3">
+    <div class="field"><label>Durata (minuti)</label><input name="minutes" type="number" min="1" max="180" value="${esc(l.minutes||10)}"></div>
+    <div class="field"><label>Livello</label><select name="level">${["Base","Intermedio","Avanzato"].map(x=>`<option ${l.level===x?"selected":""}>${x}</option>`).join("")}</select></div>
+    <div class="field"><label>Ordine</label><input name="sort" type="number" value="${esc(l.sort||0)}"></div>
+   </div>
+   <div class="field"><label>Sommario</label><input name="summary" value="${esc(l.summary)}"></div>
+   <div class="field"><label>Testo</label><textarea class="body" name="body">${esc(l.body)}</textarea>
+    <span class="hint">Una riga vuota separa i paragrafi. "## " per un titoletto, "- " per un elenco, "> " per un riquadro esempio, **parola** per il grassetto.</span></div>
+   <label class="sw" style="justify-self:start"><input type="checkbox" name="published" ${l.published!==false?"checked":""}> Visibile nell'app</label>
+   <div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap">
+    ${l.id?`<button type="button" class="btn danger" data-a="delLesson" data-id="${l.id}">Elimina lezione</button>`:"<span></span>"}
+    <button class="btn y" ${st.busy?"disabled":""}>Salva</button>
+   </div>
+  </form>`;
+}
+
+function examLabel(e){return e.kind==="esame"?e.title:"Test d'ammissione"}
+function vExams(){
+  const D=st.D;
+  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><p class="hint" style="margin:0">Esami dei corsi e test d'ammissione, divisi per università. Quelli nascosti non compaiono nell'app.</p><button class="btn y" data-a="newExam">+ Nuovo esame</button></div>
+  ${D.unis.map(u=>{const ex=D.exams.filter(e=>e.university_id===u.id);return `<div class="group"><h3><span class="dot" style="background:${esc(u.color)}"></span>${esc(u.name)} <span class="hint">${ex.length}</span></h3>
+   ${ex.map(e=>{const c=D.courses.find(x=>x.id===e.course_id);const n=D.questions.filter(q=>q.exam_id===e.id).length;return `<div class="card row"><div><div class="t">${esc(examLabel(e))} <span class="tag ${e.kind==="esame"?"y":""}">${e.kind==="esame"?"Esame":"Ammissione"}</span></div><div class="s">${esc(c?c.name:"")} · ${e.kind==="esame"?esc((e.session||"")+" "):""}${e.year} · ${n} domande</div></div>${sw(e.published,"pubExam",e.id)}<div class="acts"><button class="btn sm" data-a="editExam" data-id="${e.id}">Modifica</button></div></div>`}).join("")||`<div class="card empty">Nessun esame.</div>`}
+  </div>`}).join("")}`;
+}
+function vExamForm(){
+  const D=st.D,e=st.edit.item;
+  const cs=D.courses.filter(c=>c.university_id===(e.university_id||D.unis[0].id));
+  const qs=e.id?D.questions.filter(q=>q.exam_id===e.id):[];
+  return `<form class="card form" id="f-exam">
+   <div class="formhead"><h2>${e.id?"Modifica esame":"Nuovo esame"}</h2><button type="button" class="btn sm" data-a="cancel">Chiudi</button></div>
+   <div class="grid3">
+    <div class="field"><label>Tipo</label><select name="kind"><option value="esame" ${e.kind!=="ammissione"?"selected":""}>Esame del corso</option><option value="ammissione" ${e.kind==="ammissione"?"selected":""}>Test d'ammissione</option></select></div>
+    <div class="field"><label>Università</label><select name="university_id" data-a="uniChange">${D.unis.map(u=>`<option value="${u.id}" ${e.university_id===u.id?"selected":""}>${esc(u.short)}</option>`).join("")}</select></div>
+    <div class="field"><label>Corso di laurea</label><select name="course_id">${cs.map(c=>`<option value="${c.id}" ${e.course_id===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select></div>
+   </div>
+   <div class="field"><label>Nome dell'esame (es. Microeconomia, Statistica)</label><input name="title" value="${esc(e.title)}" required></div>
+   <div class="grid3">
+    <div class="field"><label>Anno</label><input name="year" type="number" min="2000" max="2100" value="${esc(e.year||new Date().getFullYear())}"></div>
+    <div class="field"><label>Appello</label><input name="session" value="${esc(e.session||"")}" placeholder="Appello di giugno"></div>
+    <div class="field"><label>Anno di corso</label><input name="course_year" type="number" min="1" max="6" value="${esc(e.course_year||"")}"></div>
+   </div>
+   <div class="grid2">
+    <div class="field"><label>Tipo di prova</label><input name="test_name" value="${esc(e.test_name||"Esame scritto")}"></div>
+    <div class="field"><label>Durata (minuti)</label><input name="duration_min" type="number" min="5" max="600" value="${esc(e.duration_min||90)}"></div>
+   </div>
+   <div class="field"><label>Descrizione</label><input name="notes" value="${esc(e.notes)}"></div>
+   <label class="sw" style="justify-self:start"><input type="checkbox" name="published" ${e.published!==false?"checked":""}> Visibile nell'app</label>
+   <div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap">
+    ${e.id?`<button type="button" class="btn danger" data-a="delExam" data-id="${e.id}">Elimina esame</button>`:"<span></span>"}
+    <button class="btn y" ${st.busy?"disabled":""}>Salva esame</button>
+   </div>
+  </form>
+  ${e.id?`<div class="group"><div style="display:flex;justify-content:space-between;align-items:center"><h3>Domande <span class="hint">${qs.length}</span></h3><button class="btn y sm" data-a="newQ">+ Nuova domanda</button></div>
+   ${st.edit.q?vQForm():""}
+   <div class="qlist">${qs.map(q=>`<div class="card q"><span class="n">${q.n}</span><div><div style="font-weight:700">${esc(q.prompt)}</div><div class="hint">Giusta: ${esc(q.options[q.answer])}${q.topic?" · "+esc(q.topic):""}</div></div><div class="acts"><button class="btn sm" data-a="editQ" data-id="${q.id}">Modifica</button></div></div>`).join("")||`<div class="card empty">Ancora nessuna domanda.</div>`}</div>
+  </div>`:""}`;
+}
+function vQForm(){
+  const D=st.D,q=st.edit.q,opts=(q.options||[]).concat(["","","","",""]).slice(0,5);
+  return `<form class="card form" id="f-q" style="background:#fff">
+   <div class="formhead"><h3>${q.id?"Modifica domanda":"Nuova domanda"}</h3><button type="button" class="btn sm" data-a="cancelQ">Annulla</button></div>
+   <div class="field"><label>Testo della domanda</label><textarea name="prompt" required>${esc(q.prompt)}</textarea></div>
+   <div class="field"><label>Risposte (segna quella giusta, lascia vuote quelle che non servono)</label>
+    <div class="opts">${opts.map((o,i)=>`<div class="optrow"><input type="radio" name="answer" value="${i}" ${q.answer===i?"checked":""} aria-label="Risposta giusta ${"ABCDE"[i]}"><input name="opt${i}" value="${esc(o)}" placeholder="Risposta ${"ABCDE"[i]}" style="border:2.5px solid var(--ink);border-radius:10px;padding:8px 10px;font:inherit"></div>`).join("")}</div></div>
+   <div class="field"><label>Spiegazione</label><textarea name="explanation" style="min-height:60px">${esc(q.explanation)}</textarea></div>
+   <div class="grid3">
+    <div class="field"><label>Argomento</label><input name="topic" value="${esc(q.topic||"")}" placeholder="es. Elasticità"></div>
+    <div class="field"><label>Materia (per l'allenamento)</label><select name="subject_id"><option value="">Nessuna</option>${D.subjects.map(s=>`<option value="${s.id}" ${q.subject_id===s.id?"selected":""}>${esc(s.name)}</option>`).join("")}</select></div>
+    <div class="field"><label>Numero</label><input name="n" type="number" min="1" value="${esc(q.n)}"></div>
+   </div>
+   <div style="display:flex;gap:10px;justify-content:space-between">
+    ${q.id?`<button type="button" class="btn danger" data-a="delQ" data-id="${q.id}">Elimina domanda</button>`:"<span></span>"}
+    <button class="btn y" ${st.busy?"disabled":""}>Salva domanda</button>
+   </div>
+  </form>`;
+}
+
+function render(){
+  let h="";
+  if(st.phase==="loading")h=head()+`<p class="hint">Caricamento…</p>`;
+  else if(st.phase==="login"||st.phase==="first")h=vLogin();
+  else if(st.phase==="denied")h=vDenied();
+  else if(!st.D)h=head()+`<p class="hint">${esc(st.msg||"Caricamento…")}</p>`;
+  else{
+    h=head()+`<div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="${st.tab==="lessons"}" data-a="tab" data-v="lessons">Lezioni</button><button class="tab" role="tab" aria-selected="${st.tab==="exams"}" data-a="tab" data-v="exams">Esami e test</button></div>`;
+    if(st.edit&&st.edit.type==="lesson")h+=vLessonForm();
+    else if(st.edit&&st.edit.type==="exam")h+=vExamForm();
+    else h+=st.tab==="lessons"?vLessons():vExams();
+  }
+  if(st.toast)h+=`<div class="toast" role="status">${esc(st.toast)}</div>`;
+  app.innerHTML=h;
+}
+const val=(f,n)=>f.elements[n]?f.elements[n].value:"";
+
+/* ---------- Azioni ---------- */
+document.addEventListener("submit",async ev=>{
+  ev.preventDefault();const f=ev.target;const D=st.D;
+  if(f.id==="f-login"){
+    st.email=val(f,"em").trim();const pw=val(f,"pw");st.busy=true;st.msg="";render();
+    if(st.phase==="first"){
+      const r=await sb.auth.signUp({email:st.email,password:pw});
+      if(r.error&&!/registered/i.test(r.error.message)){st.busy=false;st.msg="Non riesco a creare la password: "+r.error.message;st.kind="err";render();return}
+    }
+    const {error}=await sb.auth.signInWithPassword({email:st.email,password:pw});
+    st.busy=false;
+    if(error){st.msg=/confirm/i.test(error.message)?"L'account va confermato: in Supabase disattiva \"Confirm email\" e riprova.":"Email o password non corretti.";st.kind="err";render();return}
+    await enter();return;
+  }
+  if(f.id==="f-lesson"){
+    const l=st.edit.item;
+    const row={title:val(f,"title").trim(),subject_id:val(f,"subject_id"),kind:val(f,"kind"),source_university_id:val(f,"source_university_id")||null,
+      minutes:+val(f,"minutes")||10,level:val(f,"level"),sort:+val(f,"sort")||0,summary:val(f,"summary").trim(),body:val(f,"body"),published:f.elements.published.checked};
+    st.busy=true;render();
+    const r=l.id?await sb.from("lessons").update(row).eq("id",l.id).select().single():await sb.from("lessons").insert(row).select().single();
+    st.busy=false;
+    if(r.error){toast("Non salvata: "+r.error.message);return}
+    if(l.id)Object.assign(l,r.data);else D.lessons.push(r.data);
+    st.edit=null;toast("Lezione salvata");return;
+  }
+  if(f.id==="f-exam"){
+    const e=st.edit.item;
+    const row={kind:val(f,"kind"),university_id:val(f,"university_id"),course_id:val(f,"course_id")||null,title:val(f,"title").trim(),year:+val(f,"year"),
+      session:val(f,"session").trim()||null,course_year:+val(f,"course_year")||null,test_name:val(f,"test_name").trim()||"Esame scritto",duration_min:+val(f,"duration_min")||90,
+      notes:val(f,"notes").trim(),published:f.elements.published.checked};
+    st.busy=true;render();let r;
+    if(e.id)r=await sb.from("exams").update(row).eq("id",e.id).select().single();
+    else{row.id=(row.university_id+"-"+row.title+"-"+row.year).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"-").slice(0,50)+"-"+Math.random().toString(36).slice(2,6);
+      r=await sb.from("exams").insert(row).select().single()}
+    st.busy=false;
+    if(r.error){toast("Non salvato: "+r.error.message);return}
+    if(e.id)Object.assign(e,r.data);else{D.exams.unshift(r.data);st.edit.item=r.data}
+    toast("Esame salvato");return;
+  }
+  if(f.id==="f-q"){
+    const q=st.edit.q,e=st.edit.item;
+    const raw=[0,1,2,3,4].map(i=>val(f,"opt"+i).trim());
+    const ans=f.elements.answer.value;
+    if(ans===""||!raw[+ans]){toast("Segna una risposta giusta non vuota");return}
+    const keep=raw.map((o,i)=>[o,i]).filter(x=>x[0]);
+    if(keep.length<2){toast("Servono almeno due risposte");return}
+    const row={exam_id:e.id,prompt:val(f,"prompt").trim(),options:keep.map(x=>x[0]),answer:keep.findIndex(x=>x[1]===+ans),
+      explanation:val(f,"explanation").trim(),topic:val(f,"topic").trim()||null,subject_id:val(f,"subject_id")||null,n:+val(f,"n")||1};
+    st.busy=true;render();
+    const r=q.id?await sb.from("questions").update(row).eq("id",q.id).select().single():await sb.from("questions").insert(row).select().single();
+    st.busy=false;
+    if(r.error){toast("Non salvata: "+r.error.message);return}
+    if(q.id)Object.assign(q,r.data);else D.questions.push(r.data);
+    D.questions.sort((a,b)=>a.n-b.n);st.edit.q=null;toast("Domanda salvata");return;
+  }
+});
+document.addEventListener("change",ev=>{
+  if(ev.target.dataset.a==="uniChange"){const f=ev.target.form;const cs=st.D.courses.filter(c=>c.university_id===ev.target.value);
+    f.elements.course_id.innerHTML=cs.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}
+});
+document.addEventListener("click",async ev=>{
+  const b=ev.target.closest("[data-a]");if(!b||b.tagName==="SELECT")return;
+  const a=b.dataset.a,id=b.dataset.id,D=st.D;
+  const sure=t=>{if(b.dataset.sure)return true;b.dataset.sure=1;b.textContent=t;return false};
+  switch(a){
+   case "toFirst":st.phase="first";st.msg="";render();break;
+   case "toLogin":st.phase="login";st.msg="";render();break;
+   case "logout":await sb.auth.signOut();st.phase="login";st.D=null;st.edit=null;render();break;
+   case "tab":st.tab=b.dataset.v;st.edit=null;render();break;
+   case "cancel":st.edit=null;render();break;
+   case "newLesson":st.edit={type:"lesson",item:{kind:"lezione",level:"Base",minutes:10,published:true,subject_id:D.subjects[0].id}};render();scrollTo(0,0);break;
+   case "editLesson":st.edit={type:"lesson",item:D.lessons.find(l=>l.id===id)};render();scrollTo(0,0);break;
+   case "pubLesson":{const l=D.lessons.find(x=>x.id===id);const {error}=await sb.from("lessons").update({published:!l.published}).eq("id",id);if(error){toast("Errore: "+error.message);return}l.published=!l.published;toast(l.published?"Lezione visibile":"Lezione nascosta");break}
+   case "delLesson":{if(!sure("Clicca di nuovo per eliminare"))return;const {error}=await sb.from("lessons").delete().eq("id",id);if(error){toast("Errore: "+error.message);return}D.lessons=D.lessons.filter(l=>l.id!==id);st.edit=null;toast("Lezione eliminata");break}
+   case "newExam":st.edit={type:"exam",item:{kind:"esame",university_id:D.unis[0].id,published:true}};render();scrollTo(0,0);break;
+   case "editExam":st.edit={type:"exam",item:D.exams.find(e=>e.id===id)};render();scrollTo(0,0);break;
+   case "pubExam":{const e=D.exams.find(x=>x.id===id);const {error}=await sb.from("exams").update({published:!e.published}).eq("id",id);if(error){toast("Errore: "+error.message);return}e.published=!e.published;toast(e.published?"Esame visibile":"Esame nascosto");break}
+   case "delExam":{if(!sure("Clicca di nuovo: elimina anche le domande"))return;const {error}=await sb.from("exams").delete().eq("id",id);if(error){toast("Errore: "+error.message);return}D.exams=D.exams.filter(e=>e.id!==id);D.questions=D.questions.filter(q=>q.exam_id!==id);st.edit=null;toast("Esame eliminato");break}
+   case "newQ":{const n=D.questions.filter(q=>q.exam_id===st.edit.item.id).length+1;st.edit.q={n,options:[],answer:0};render();break}
+   case "editQ":st.edit.q=D.questions.find(q=>q.id===id);render();break;
+   case "cancelQ":st.edit.q=null;render();break;
+   case "delQ":{if(!sure("Clicca di nuovo per eliminare"))return;const {error}=await sb.from("questions").delete().eq("id",id);if(error){toast("Errore: "+error.message);return}D.questions=D.questions.filter(q=>q.id!==id);st.edit.q=null;toast("Domanda eliminata");break}
+  }
+});
+boot();
+</script>
+</body>
+</html>
