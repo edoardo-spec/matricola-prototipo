@@ -296,7 +296,7 @@ document.addEventListener("submit",async ev=>{
   if(f.id==="f-login"){
     st.email=val(f,"em").trim();const pw=val(f,"pw");st.busy=true;st.msg="";render();
     if(st.phase==="first"){
-      const r=await sb.auth.signUp({email:st.email,password:pw});
+      const r=await sb.auth.signUp({email:st.email,password:pw,options:{data:{device:"admin"}}});
       if(r.error&&!/registered/i.test(r.error.message)){st.busy=false;st.msg="Non riesco a creare la password: "+r.error.message;st.kind="err";render();return}
     }
     const {error}=await sb.auth.signInWithPassword({email:st.email,password:pw});

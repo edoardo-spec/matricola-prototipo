@@ -320,6 +320,8 @@ function streak(){
 
 /* ---------- Account ---------- */
 function authFields(){const g=id=>document.getElementById(id);const A=S.auth;[["af","first"],["al","last"],["ae","email"],["as","school"],["ap","pw"]].forEach(([i,k])=>{if(g(i))A[k]=g(i).value})}
+/* Id anonimo del dispositivo: il database limita le registrazioni per dispositivo al giorno */
+function deviceId(){try{let d=localStorage.getItem("matricola_device");if(!d){d=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));localStorage.setItem("matricola_device",d)}return d}catch(e){return "nostorage"}}
 async function doAuth(){
   authFields();const A=S.auth,up=A.mode==="signup";
   const email=A.email.trim().toLowerCase();
@@ -329,8 +331,8 @@ async function doAuth(){
   if(A.pw.length<8){A.err="La password deve avere almeno 8 caratteri.";draw();return}
   A.busy=true;A.err="";draw();
   if(up){
-    const {data,error}=await sb.auth.signUp({email,password:A.pw,options:{data:{first_name:A.first.trim(),last_name:A.last.trim(),high_school:A.school.trim()}}});
-    if(error){A.busy=false;A.err=/registered|exists/i.test(error.message)?"Esiste già un account con questa email. Accedi.":"Registrazione non riuscita. Riprova tra poco.";draw();return}
+    const {data,error}=await sb.auth.signUp({email,password:A.pw,options:{data:{first_name:A.first.trim(),last_name:A.last.trim(),high_school:A.school.trim(),device:deviceId()}}});
+    if(error){A.busy=false;A.err=/registered|exists/i.test(error.message)?"Esiste già un account con questa email. Accedi.":/database error|saving new user/i.test(error.message)?"Oggi sono già stati creati troppi account da questo dispositivo. Riprova domani o accedi con un account esistente.":"Registrazione non riuscita. Riprova tra poco.";draw();return}
     let user=data.user;
     if(!data.session){const r=await sb.auth.signInWithPassword({email,password:A.pw});if(r.error){A.busy=false;A.err="Account creato, ma l'accesso non è ancora attivo. Riprova tra poco.";draw();return}user=r.data.user}
     S.user=user;S.profile=null;S.done=[];S.doneRows=[];S.mine=[];S.all=[];S.reviews={};S.days=[];
