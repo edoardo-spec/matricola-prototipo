@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Matricola</title>
+<meta name="robots" content="noindex">
+<link href="fonts/fonts.css" rel="stylesheet">
+<style>
+:root{--ink:#17152e;--bg:#f6f3ea;--card:#fffdf7;--mute:#5d5a72;--hl:#ffd23f}
+@media (prefers-color-scheme:dark){:root{--ink:#ecebff;--bg:#0b0a1a;--card:#15132b;--mute:#a7a4c6;--hl:#8b5cf6}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Atkinson Hyperlegible","Helvetica Neue",Arial,sans-serif}
+main{max-width:720px;margin:0 auto;padding:28px 20px 60px}
+h1,h2{font-family:"Anybody","Arial Narrow",sans-serif;font-stretch:88%;line-height:1.15}
+h1{font-size:34px;margin:8px 0 6px}
+h2{font-size:21px;margin:28px 0 6px}
+.logo{display:inline-flex;align-items:center;gap:8px;font-family:"Anybody",sans-serif;font-weight:900;font-size:20px;font-stretch:80%;color:inherit;text-decoration:none}
+.logo .m{width:30px;height:30px;border-radius:9px;background:#ffd23f;color:#17152e;border:2.5px solid var(--ink);display:grid;place-items:center;font-size:16px}
+.box{background:var(--card);border:2.5px solid var(--ink);border-radius:16px;padding:14px 16px;box-shadow:3px 3px 0 var(--ink);margin:14px 0}
+.todo{background:var(--hl);color:#17152e;padding:0 5px;border-radius:5px;font-weight:700}
+ul{padding-left:20px}li{margin:4px 0}
+.muted{color:var(--mute);font-size:14px}
+a{color:inherit;font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+td,th{border-top:1.5px solid var(--mute);padding:8px 6px;text-align:left;vertical-align:top}
+</style>
+</head>
+<body>
+<main>
+<a class="logo" href="./"><span class="m">M</span>matricola</a>
+<h1>Informativa privacy</h1>
+<p class="muted">Versione del 15 dicembre 2026 · Matricola è un prototipo in fase di prova.</p>
+
+<div class="box">
+<b>In breve.</b> Per usare Matricola ti chiediamo solo un nome utente e una password. Non chiediamo email, telefono, scuola o altri dati di contatto. Salviamo l'anno che frequenti, le aree che ti interessano e i tuoi progressi di studio, così li ritrovi ogni volta che entri. Non vendiamo i dati, non mostriamo pubblicità e non usiamo strumenti di tracciamento. Dal tuo profilo puoi scaricare i tuoi dati o cancellare l'account in qualsiasi momento.
+</div>
+
+<h2>Chi è il titolare del trattamento</h2>
+<p><span class="todo">[TITOLARE DEL TRATTAMENTO: nome o ragione sociale e indirizzo, da completare]</span><br>
+Per qualsiasi richiesta sulla privacy: <span class="todo">[EMAIL DI CONTATTO, da completare]</span></p>
+
+<h2>Quali dati raccogliamo</h2>
+<table>
+<tr><th>Dato</th><th>Perché</th></tr>
+<tr><td>Nome utente e password</td><td>Per creare il tuo account e farti accedere. La password non è leggibile da noi: viene conservata in forma cifrata (hash) dal servizio di autenticazione.</td></tr>
+<tr><td>Anno di scuola e aree di interesse</td><td>Per mostrarti prima gli esami e i test più adatti a te.</td></tr>
+<tr><td>Progressi di studio: lezioni completate, risposte e punteggi di simulazioni e allenamenti (comprese le risposte aperte, scritte o dettate), flashcard ripassate, giorni di utilizzo</td><td>Per lo storico, la serie di giorni consecutivi e per farti riprendere da dove eri rimasto.</td></tr>
+<tr><td>Un codice casuale del dispositivo, al momento della registrazione</td><td>Per limitare il numero di account creati dallo stesso telefono o browser in un giorno ed evitare abusi. Non identifica la persona.</td></tr>
+<tr><td>Indirizzo IP e dati tecnici di connessione</td><td>Li ricevono, come per ogni sito, i servizi che ospitano le pagine e il database, nei loro registri tecnici e per la sicurezza.</td></tr>
+</table>
+<p>Usiamo i dati anche in forma aggregata e anonima, per esempio il numero di registrazioni e di simulazioni al giorno, per capire se il servizio è utile. Queste statistiche non contengono dati che identificano i singoli utenti.</p>
+
+<h2>Su quale base</h2>
+<ul>
+<li><b>Fornirti il servizio</b> che hai chiesto creando l'account (art. 6.1.b del GDPR): account, progressi, storico.</li>
+<li><b>Legittimo interesse</b> (art. 6.1.f del GDPR) a prevenire gli abusi e a misurare in forma aggregata l'uso del servizio.</li>
+</ul>
+
+<h2>Dove sono i dati e chi li tratta per noi</h2>
+<ul>
+<li><b>Supabase</b>: database e account. Il progetto è ospitato nella regione di Londra, nel Regno Unito. Per il Regno Unito la Commissione europea ha adottato una decisione di adeguatezza, rinnovata nel dicembre 2025.</li>
+<li><b>Hosting delle pagine</b> (GitHub Pages e/o Netlify): servono i file del sito e possono registrare l'indirizzo IP nei registri tecnici.</li>
+<li><b>Dettatura vocale</b>: se scegli di rispondere a voce, il riconoscimento è fatto dal tuo browser. In Chrome ed Edge l'audio può essere elaborato dai server di Google o Microsoft, in Safari da Apple. Matricola riceve solo il testo trascritto e non registra l'audio. Se non vuoi, puoi sempre rispondere scrivendo.</li>
+</ul>
+<p>Font e librerie del sito sono ospitati insieme alle pagine: non carichiamo risorse da Google Fonts o da altri servizi esterni.</p>
+
+<h2>Memoria del browser</h2>
+<p>Non usiamo cookie di profilazione né strumenti di analisi. Nella memoria locale del browser salviamo solo ciò che serve all'app: la sessione di accesso, il tema chiaro o scuro, il codice del dispositivo e una simulazione lasciata a metà.</p>
+
+<h2>Per quanto tempo</h2>
+<p>Teniamo i dati finché il tuo account esiste. Se elimini l'account, cancelliamo subito profilo e progressi. <span class="todo">[DA DEFINIRE: cancellazione automatica degli account inattivi dopo un certo periodo, es. 24 mesi]</span></p>
+
+<h2>Età</h2>
+<p>Matricola è pensata per chi frequenta gli ultimi anni delle superiori. In Italia dai 14 anni si può dare da sé il consenso ai servizi online (art. 2-quinquies del Codice privacy). Il servizio non è rivolto a chi ha meno di 14 anni.</p>
+
+<h2>I tuoi diritti</h2>
+<p>Puoi chiedere di accedere ai tuoi dati, correggerli, cancellarli, limitarne l'uso, opporti al trattamento e riceverli in un formato leggibile. Dal profilo dell'app puoi già:</p>
+<ul>
+<li><b>scaricare i tuoi dati</b> in un file;</li>
+<li><b>eliminare l'account e tutti i dati</b> collegati.</li>
+</ul>
+<p>Per le altre richieste scrivi a <span class="todo">[EMAIL DI CONTATTO]</span>. Hai anche il diritto di presentare reclamo al Garante per la protezione dei dati personali (<a href="https://www.garanteprivacy.it" target="_blank" rel="noopener">garanteprivacy.it</a>).</p>
+
+<h2>Recupero della password</h2>
+<p>Non chiediamo l'email, quindi non possiamo inviarti un link per reimpostare la password. Se la dimentichi, puoi creare un nuovo account.</p>
+
+<p class="muted" style="margin-top:36px"><a href="./">Torna a Matricola</a></p>
+</main>
+</body>
+</html>

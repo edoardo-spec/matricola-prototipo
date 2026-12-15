@@ -6,9 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Matricola · Gestione materiali</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect x=%273%27 y=%273%27 width=%2726%27 height=%2726%27 rx=%277%27 fill=%27%23ffd23f%27 stroke=%27%2317152e%27 stroke-width=%273%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27Arial%27 font-weight=%27900%27 font-size=%2716%27 text-anchor=%27middle%27 fill=%27%2317152e%27%3EM%3C/text%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,500..900&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<link href="fonts/fonts.css" rel="stylesheet">
 <style>
 :root{--paper:#f6f3ea;--card:#fffdf7;--ink:#17152e;--ink2:#46435f;--mute:#77738c;--soft:#e9e4d6;--hl:#ffd23f;--ok:#1d9a5b;--okbg:#d9f2e3;--ko:#e0473b;--kobg:#fde2dd;
  --f-display:"Anybody","Arial Narrow",sans-serif;--f-body:"Atkinson Hyperlegible","Helvetica Neue",Arial,sans-serif;--sh:3px 3px 0 var(--ink)}
@@ -69,13 +67,17 @@ h1,h2,h3{font-family:var(--f-display);margin:0;font-stretch:88%}
 .qlist{display:grid;gap:8px}
 .q{padding:10px 14px;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start}
 .q .n{font-family:var(--f-display);font-weight:900;font-size:18px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.kpi{padding:12px 14px}.kpi b{display:block;font-family:var(--f-display);font-weight:900;font-size:30px;font-stretch:85%;line-height:1.1}.kpi span{font-size:13px;color:var(--ink2)}
+.days{display:grid;gap:4px}.drow{display:grid;grid-template-columns:72px 1fr 34px 1fr 34px;gap:8px;align-items:center;font-size:13px}
+.dbar{height:12px;border-radius:6px;background:var(--soft);overflow:hidden}.dbar i{display:block;height:100%;background:var(--hl)}.dbar.b i{background:#8ab4ff}
 #f-q[data-type=aperta] .only-scelta,#f-q[data-type=scelta] .only-aperta{display:none}
 .tabs{flex-wrap:wrap}
 </style>
 </head>
 <body>
 <div class="wrap" id="app"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script src="supabase.js"></script>
 <script>
 const SB_URL="https://zhqipbsrrnypdodfygrj.supabase.co",SB_KEY="sb_publishable_iI-DCMCu6fAI3HO0sXZjNQ_YfYPS2-4";
 const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,storageKey:"matricola_admin"}});
@@ -271,6 +273,31 @@ function vSourceForm(){
   </form>`;
 }
 
+function vStats(){
+  const T=st.stats;
+  if(!T)return `<p class="hint">Carico le statistiche…</p>`;
+  if(T.error)return `<div class="card empty">Statistiche non disponibili: ${esc(T.error)}</div>`;
+  const k=(n,l)=>`<div class="card kpi"><b>${esc(n)}</b><span>${l}</span></div>`;
+  const days=T.by_day||[],mx=Math.max(1,...days.map(d=>d.signups)),ma=Math.max(1,...days.map(d=>d.active));
+  const dist=o=>Object.entries(o||{}).sort((a,b)=>b[1]-a[1]).map(([a,n])=>`<span class="tag">${esc(a)} · ${n}</span>`).join(" ")||`<span class="hint">Nessun dato</span>`;
+  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><p class="hint" style="margin:0">Solo numeri aggregati: nessun dato che identifica gli studenti. Visibili solo agli admin, con controllo nel database.</p>
+   <div style="display:flex;gap:8px"><button class="btn sm" data-a="statsReload">Aggiorna</button><button class="btn y sm" data-a="statsCsv">Esporta CSV</button></div></div>
+  <div class="group"><h3>Registrazioni</h3><div class="kpis">${k(T.total,"account in totale")}${k(T.last7,"negli ultimi 7 giorni")}${k(T.returning,"tornati almeno 2 giorni")}</div></div>
+  <div class="group"><h3>Utilizzo</h3><div class="kpis">${k(T.active_today,"attivi oggi")}${k(T.active7,"attivi negli ultimi 7 giorni")}${k(T.exams,"simulazioni d'esame")}${k(T.practice,"allenamenti per materia")}${k(T.lessons,"lezioni completate")}${k(T.cards,"flashcard ripassate")}</div></div>
+  <div class="group"><h3>Interessi</h3><div class="card" style="padding:12px 14px;display:grid;gap:8px"><div><b>Aree</b> ${dist(T.areas)}</div><div><b>Anno</b> ${dist(Object.fromEntries(Object.entries(T.years||{}).map(([a,n])=>[a+"ª superiore",n])))}</div></div></div>
+  <div class="group"><h3>Ultimi 30 giorni</h3><div class="card" style="padding:12px 14px">
+   <div class="drow hint"><span>Giorno</span><span>Registrazioni</span><span></span><span>Utenti attivi</span><span></span></div>
+   <div class="days">${days.map(d=>`<div class="drow"><span>${new Date(d.day+"T12:00").toLocaleDateString("it-IT",{day:"numeric",month:"short"})}</span><span class="dbar"><i style="width:${d.signups/mx*100}%"></i></span><b>${d.signups}</b><span class="dbar b"><i style="width:${d.active/ma*100}%"></i></span><b>${d.active}</b></div>`).join("")}</div></div></div>`;
+}
+async function loadStats(){st.stats=null;render();const {data,error}=await sb.rpc("admin_stats");st.stats=error?{error:error.message}:data;render()}
+function statsCsv(){
+  const T=st.stats;if(!T||T.error)return;
+  const rows=[["giorno","registrazioni","utenti_attivi","simulazioni_e_allenamenti","lezioni_completate"]].concat((T.by_day||[]).map(d=>[d.day,d.signups,d.active,d.exams,d.lessons]));
+  rows.push([],["totale_account",T.total],["attivi_7_giorni",T.active7],["tornati_almeno_2_giorni",T.returning],["simulazioni_esame",T.exams],["allenamenti_materia",T.practice],["lezioni_completate",T.lessons],["flashcard_ripassate",T.cards]);
+  const csv=rows.map(r=>r.join(";")).join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download="matricola-statistiche-"+new Date().toISOString().slice(0,10)+".csv";document.body.appendChild(a);a.click();a.remove();
+}
+
 function render(){
   let h="";
   if(st.phase==="loading")h=head()+`<p class="hint">Caricamento…</p>`;
@@ -278,12 +305,12 @@ function render(){
   else if(st.phase==="denied")h=vDenied();
   else if(!st.D)h=head()+`<p class="hint">${esc(st.msg||"Caricamento…")}</p>`;
   else{
-    h=head()+`<div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="${st.tab==="lessons"}" data-a="tab" data-v="lessons">Lezioni</button><button class="tab" role="tab" aria-selected="${st.tab==="exams"}" data-a="tab" data-v="exams">Esami e test</button><button class="tab" role="tab" aria-selected="${st.tab==="cards"}" data-a="tab" data-v="cards">Flashcard</button><button class="tab" role="tab" aria-selected="${st.tab==="sources"}" data-a="tab" data-v="sources">Fonti</button></div>`;
+    h=head()+`<div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="${st.tab==="lessons"}" data-a="tab" data-v="lessons">Lezioni</button><button class="tab" role="tab" aria-selected="${st.tab==="exams"}" data-a="tab" data-v="exams">Esami e test</button><button class="tab" role="tab" aria-selected="${st.tab==="cards"}" data-a="tab" data-v="cards">Flashcard</button><button class="tab" role="tab" aria-selected="${st.tab==="sources"}" data-a="tab" data-v="sources">Fonti</button><button class="tab" role="tab" aria-selected="${st.tab==="stats"}" data-a="tab" data-v="stats">Statistiche</button></div>`;
     if(st.edit&&st.edit.type==="lesson")h+=vLessonForm();
     else if(st.edit&&st.edit.type==="exam")h+=vExamForm();
     else if(st.edit&&st.edit.type==="card")h+=vCardForm();
     else if(st.edit&&st.edit.type==="source")h+=vSourceForm();
-    else h+=({lessons:vLessons,exams:vExams,cards:vCards,sources:vSources}[st.tab])();
+    else h+=({lessons:vLessons,exams:vExams,cards:vCards,sources:vSources,stats:vStats}[st.tab])();
   }
   if(st.toast)h+=`<div class="toast" role="status">${esc(st.toast)}</div>`;
   app.innerHTML=h;
@@ -393,7 +420,9 @@ document.addEventListener("click",async ev=>{
    case "toFirst":st.phase="first";st.msg="";render();break;
    case "toLogin":st.phase="login";st.msg="";render();break;
    case "logout":await sb.auth.signOut();st.phase="login";st.D=null;st.edit=null;render();break;
-   case "tab":st.tab=b.dataset.v;st.edit=null;render();break;
+   case "tab":st.tab=b.dataset.v;st.edit=null;render();if(st.tab==="stats")loadStats();break;
+   case "statsReload":loadStats();break;
+   case "statsCsv":statsCsv();break;
    case "cancel":st.edit=null;render();break;
    case "newLesson":st.edit={type:"lesson",item:{kind:"lezione",level:"Base",minutes:10,published:true,subject_id:D.subjects[0].id}};render();scrollTo(0,0);break;
    case "editLesson":st.edit={type:"lesson",item:D.lessons.find(l=>l.id===id)};render();scrollTo(0,0);break;

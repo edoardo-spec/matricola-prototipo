@@ -7,9 +7,7 @@
 <title>Matricola</title>
 <meta name="description" content="Prototipo di webapp per studenti delle superiori: lezioni e pratica per materia, simulazioni di esami universitari e test d'ammissione, flashcard per gli orali. Dati di esempio con fonti pubbliche.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect x=%273%27 y=%273%27 width=%2726%27 height=%2726%27 rx=%277%27 fill=%27%23ffd23f%27 stroke=%27%2317152e%27 stroke-width=%273%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27Arial%27 font-weight=%27900%27 font-size=%2716%27 text-anchor=%27middle%27 fill=%27%2317152e%27%3EM%3C/text%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,500..900&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<link href="fonts/fonts.css" rel="stylesheet">
 <script>try{if(localStorage.getItem("matricola_theme")==="dark")document.documentElement.dataset.theme="dark"}catch(e){}</script>
 <style>
 :root{
@@ -104,6 +102,11 @@ button.card:disabled{opacity:.5;cursor:default}
 .field label{font-weight:700;font-size:14px}
 .field input,.field textarea{width:100%;font:inherit;border:2.5px solid var(--line);border-radius:12px;padding:12px 13px;background:var(--card);color:var(--text)}
 .field input:focus,.field textarea:focus{outline:none;box-shadow:var(--sh)}
+.hint{font-size:12.5px;color:var(--mute)}
+.btn.danger{color:var(--ko);border-color:var(--ko)}
+.consent{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;font-size:14px;line-height:1.4}
+.consent input{width:22px;height:22px;margin-top:1px;accent-color:var(--hl)}
+.consent a,.plink{font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .err{background:var(--kobg);border:2px solid var(--ko);border-radius:12px;padding:10px 12px;font-weight:700;font-size:14px}
 .textbtn{font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;text-align:center}
 .opt-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -253,7 +256,7 @@ button.card:disabled{opacity:.5;cursor:default}
 </head>
 <body>
 <div id="stage"><div id="shell" aria-live="polite"></div></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script src="supabase.js"></script>
 <script>
 /* ---------- Database (Supabase) ---------- */
 const SB_URL="https://zhqipbsrrnypdodfygrj.supabase.co",SB_KEY="sb_publishable_iI-DCMCu6fAI3HO0sXZjNQ_YfYPS2-4";
@@ -264,7 +267,7 @@ const D={unis:[],courses:[],subjects:[],lessons:[],exams:[],questions:[],stats:[
 const S={
   status:"loading", tab:"home", stack:[],
   user:null, profile:null,
-  auth:{mode:"welcome",first:"",last:"",email:"",school:"",pw:"",err:"",busy:false},
+  auth:{mode:"welcome",user:"",pw:"",priv:false,err:"",busy:false},
   onb:{year:"5",areas:[]},
   done:[], doneRows:[], mine:[], reviews:{}, days:[],
   studyKind:"all", testUni:"all", testKind:"esame", quiz:null, fc:null, toast:null,
@@ -319,39 +322,56 @@ function streak(){
 }
 
 /* ---------- Account ---------- */
-function authFields(){const g=id=>document.getElementById(id);const A=S.auth;[["af","first"],["al","last"],["ae","email"],["as","school"],["ap","pw"]].forEach(([i,k])=>{if(g(i))A[k]=g(i).value})}
+function authFields(){const g=id=>document.getElementById(id);const A=S.auth;if(g("au"))A.user=g("au").value;if(g("ap"))A.pw=g("ap").value;if(g("apriv"))A.priv=g("apriv").checked}
+/* Niente email: il nome utente diventa un indirizzo interno fittizio, mai usato per inviare nulla */
+const PRIVACY_VERSION="2026-12-15";
+const userEmail=u=>u.includes("@")?u:u+"@utenti.matricola.app";
+const userName=e=>String(e||"").endsWith("@utenti.matricola.app")?e.split("@")[0]:"";
 /* Id anonimo del dispositivo: il database limita le registrazioni per dispositivo al giorno */
 function deviceId(){try{let d=localStorage.getItem("matricola_device");if(!d){d=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));localStorage.setItem("matricola_device",d)}return d}catch(e){return "nostorage"}}
 async function doAuth(){
   authFields();const A=S.auth,up=A.mode==="signup";
-  const email=A.email.trim().toLowerCase();
-  if(up&&(A.first.trim().length<2||A.last.trim().length<2)){A.err="Scrivi nome e cognome.";draw();return}
-  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){A.err="Controlla l'email.";draw();return}
-  if(up&&A.school.trim().length<3){A.err="Scrivi il liceo che frequenti.";draw();return}
+  const uname=A.user.trim().toLowerCase();
+  if(up||!uname.includes("@")){if(!/^[a-z0-9._-]{3,20}$/.test(uname)){A.err="Il nome utente va da 3 a 20 caratteri: lettere, numeri, punto, trattino o trattino basso.";draw();return}}
   if(A.pw.length<8){A.err="La password deve avere almeno 8 caratteri.";draw();return}
+  if(up&&!A.priv){A.err="Per creare l'account serve accettare l'informativa privacy.";draw();return}
+  const email=userEmail(uname);
   A.busy=true;A.err="";draw();
   if(up){
-    const {data,error}=await sb.auth.signUp({email,password:A.pw,options:{data:{first_name:A.first.trim(),last_name:A.last.trim(),high_school:A.school.trim(),device:deviceId()}}});
-    if(error){A.busy=false;A.err=/registered|exists/i.test(error.message)?"Esiste già un account con questa email. Accedi.":/database error|saving new user/i.test(error.message)?"Oggi sono già stati creati troppi account da questo dispositivo. Riprova domani o accedi con un account esistente.":"Registrazione non riuscita. Riprova tra poco.";draw();return}
+    const {data,error}=await sb.auth.signUp({email,password:A.pw,options:{data:{username:uname,privacy_version:PRIVACY_VERSION,privacy_accepted_at:new Date().toISOString(),device:deviceId()}}});
+    if(error){A.busy=false;A.err=/registered|exists/i.test(error.message)?"Questo nome utente è già preso. Scegline un altro.":/database error|saving new user/i.test(error.message)?"Oggi sono già stati creati troppi account da questo dispositivo. Riprova domani o accedi con un account esistente.":"Registrazione non riuscita. Riprova tra poco.";draw();return}
     let user=data.user;
     if(!data.session){const r=await sb.auth.signInWithPassword({email,password:A.pw});if(r.error){A.busy=false;A.err="Account creato, ma l'accesso non è ancora attivo. Riprova tra poco.";draw();return}user=r.data.user}
     S.user=user;S.profile=null;S.done=[];S.doneRows=[];S.mine=[];S.all=[];S.reviews={};S.days=[];
   }else{
     const {data,error}=await sb.auth.signInWithPassword({email,password:A.pw});
-    if(error){A.busy=false;A.err="Email o password non corretti.";draw();return}
+    if(error){A.busy=false;A.err="Nome utente o password non corretti.";draw();return}
     S.user=data.user;await loadMine();
   }
   A.busy=false;A.pw="";draw("top");
 }
 async function saveProfile(){
   const m=S.user.user_metadata||{},A=S.auth,P=S.profile||{};
-  const row={id:S.user.id,first_name:P.first_name||m.first_name||A.first.trim()||"Studente",last_name:P.last_name||m.last_name||A.last.trim()||"-",
-    email:S.user.email,high_school:P.high_school||m.high_school||A.school.trim()||null,school_year:S.onb.year,areas:S.onb.areas.slice()};
+  const row={id:S.user.id,first_name:P.first_name||m.username||m.first_name||userName(S.user.email)||"studente",last_name:P.last_name||m.last_name||"-",
+    email:P.email||(userName(S.user.email)?null:S.user.email),high_school:P.high_school||m.high_school||null,school_year:S.onb.year,areas:S.onb.areas.slice(),
+    privacy_accepted_at:P.privacy_accepted_at||m.privacy_accepted_at||null,privacy_version:P.privacy_version||m.privacy_version||null};
   const {data,error}=await sb.from("profiles").upsert(row).select().single();
   if(error){toast("Non sono riuscito a salvare il profilo. Riprova.");return}
   S.profile=data;S.editAreas=false;markToday();draw("top");
 }
-async function logout(){await sb.auth.signOut();Object.assign(S,{user:null,profile:null,done:[],doneRows:[],mine:[],all:[],reviews:{},days:[],tab:"home"});S.stack.length=0;S.auth={mode:"welcome",first:"",last:"",email:"",school:"",pw:"",err:"",busy:false};draw("top")}
+function exportData(){
+  const out={esportato_il:new Date().toISOString(),profilo:S.profile,simulazioni_e_allenamenti:S.all,lezioni_completate:S.doneRows,flashcard:Object.values(S.reviews),giorni_attivi:S.days};
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:"application/json"}));
+  a.download="matricola-miei-dati.json";document.body.appendChild(a);a.click();a.remove();toast("File scaricato.");
+}
+async function deleteMe(b){
+  b.disabled=true;b.textContent="Cancello…";
+  const {error}=await sb.rpc("delete_my_account");
+  if(error){b.disabled=false;b.textContent="Elimina account e dati";delete b.dataset.sure;toast("Cancellazione non riuscita. Riprova più tardi.");return}
+  try{localStorage.removeItem(qKey())}catch(e){}
+  await logout();toast("Account e dati cancellati.");
+}
+async function logout(){await sb.auth.signOut();Object.assign(S,{user:null,profile:null,done:[],doneRows:[],mine:[],all:[],reviews:{},days:[],tab:"home"});S.stack.length=0;S.auth={mode:"welcome",user:"",pw:"",priv:false,err:"",busy:false};draw("top")}
 function setTheme(t){S.theme=t;if(t==="dark")document.documentElement.dataset.theme="dark";else delete document.documentElement.dataset.theme;try{localStorage.setItem("matricola_theme",t)}catch(e){}
   document.querySelector('meta[name=theme-color]').content=t==="dark"?"#0b0a1a":"#f6f3ea";draw()}
 
@@ -490,7 +510,7 @@ function vWelcome(){
     <button class="btn y block" data-act="authMode" data-v="signup">Crea il tuo account ${ic.go}</button>
     <button class="btn block" data-act="authMode" data-v="login">Ho già un account</button>
    </div>
-   <p class="sample">Prototipo con dati di esempio.</p>
+   <p class="sample">Prototipo con dati di esempio · <a class="plink" href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>
   </div>`;
 }
 function vAuth(){
@@ -500,13 +520,14 @@ function vAuth(){
    <div style="display:flex;align-items:center;gap:10px"><button class="back" data-act="authMode" data-v="welcome" aria-label="Indietro">${ic.back}</button><div class="logo"><span class="m">M</span>matricola</div></div>
    <div>
     <h1 class="h1" style="font-size:36px;margin-top:4px">${up?`Piacere, <span class="hl">chi sei?</span>`:`Bentornato <span class="hl">a bordo.</span>`}</h1>
-    <p class="sub" style="margin-top:8px">${up?"Così ritrovi i tuoi progressi ogni volta che entri.":"Entra con la tua email e la password."}</p>
+    <p class="sub" style="margin-top:8px">${up?"Ti bastano un nome utente e una password: così ritrovi i tuoi progressi ogni volta che entri.":"Entra con il tuo nome utente e la password."}</p>
    </div>
    <form id="authf" style="display:grid;gap:12px" novalidate>
-    ${up?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${f("af","Nome",A.first,"text","given-name")}${f("al","Cognome",A.last,"text","family-name")}</div>`:""}
-    ${f("ae","Email",A.email,"email","email")}
-    ${up?f("as","Liceo che frequenti",A.school,"text","organization","es. Liceo Scientifico Volta, Milano"):""}
-    <div class="field"><label for="ap">Password</label><input id="ap" type="password" autocomplete="${up?"new-password":"current-password"}" placeholder="Almeno 8 caratteri"></div>
+    <div class="field"><label for="au">Nome utente</label><input id="au" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" value="${esc(A.user)}" placeholder="es. volpe_blu_07">
+</div>
+    <div class="field"><label for="ap">Password</label><input id="ap" type="password" autocomplete="${up?"new-password":"current-password"}" placeholder="Almeno 8 caratteri" value="${esc(A.pw)}">
+     ${up?`<span class="hint">Non chiediamo l'email, quindi se la dimentichi non si può recuperare: salvala.</span>`:""}</div>
+    ${up?`<label class="consent"><input id="apriv" type="checkbox" ${A.priv?"checked":""}><span>Ho letto l'<a href="privacy.html" target="_blank" rel="noopener">informativa privacy</a> e accetto che i miei progressi siano salvati per far funzionare l'app.</span></label>`:""}
     ${A.err?`<div class="err" role="alert">${esc(A.err)}</div>`:""}
     <button class="btn y block" type="submit" ${A.busy?"disabled":""}>${A.busy?"Un attimo…":up?"Crea account":"Accedi"}</button>
    </form>
@@ -601,7 +622,7 @@ function vProfile(){
   return `<div class="page">
    <div class="phead"><button class="back" data-act="back" aria-label="Indietro">${ic.back}</button><span class="kicker">Il tuo profilo</span></div>
    <div class="scroll"><div class="pad">
-    <div style="display:flex;gap:14px;align-items:center"><span class="avatar lg">${initials()}</span><div><h1 class="h1" style="font-size:28px">${esc(p.first_name)} ${esc(p.last_name==="-"?"":p.last_name)}</h1><span class="muted">${esc(p.high_school||"")}${p.high_school?" · ":""}${esc(p.school_year)}ª superiore</span><br><span class="muted">${esc(p.email||S.user.email)}</span></div></div>
+    <div style="display:flex;gap:14px;align-items:center"><span class="avatar lg">${initials()}</span><div><h1 class="h1" style="font-size:28px">${esc(p.first_name)} ${esc(p.last_name==="-"?"":p.last_name)}</h1><span class="muted">${esc(p.high_school||"")}${p.high_school?" · ":""}${esc(p.school_year)}ª superiore</span></div></div>
     <div class="facts">
      <div class="card fact"><b>${streak()}</b><span>${streak()===1?"giorno":"giorni"} di fila</span></div>
      <div class="card fact"><b>${avg==null?"–":avg+"%"}</b><span>media test</span></div>
@@ -620,6 +641,12 @@ function vProfile(){
      <button class="btn block" data-act="editAreas">Cambia anno e aree</button>
      <button class="btn block" data-act="logout">Esci</button>
     </div>
+    <section class="card" style="padding:14px;display:grid;gap:10px"><h2 class="h2" style="font-size:18px">I tuoi dati</h2>
+     <p class="muted" style="margin:0">Salviamo solo nome utente, anno, aree scelte e progressi di studio. Puoi scaricarli o cancellare tutto quando vuoi.</p>
+     <a class="plink" href="privacy.html" target="_blank" rel="noopener">Leggi l'informativa privacy</a>
+     <button class="btn block" data-act="exportData">Scarica i miei dati</button>
+     <button class="btn block danger" data-act="deleteMe">Elimina account e dati</button>
+    </section>
    </div></div></div>`;
 }
 
@@ -963,6 +990,8 @@ document.addEventListener("click",ev=>{
    case "onbGo":saveProfile();break;
    case "editAreas":S.onb.year=S.profile.school_year||"5";S.onb.areas=(S.profile.areas||[]).slice();S.stack.length=0;S.editAreas=true;draw("top");break;
    case "logout":logout();break;
+   case "exportData":exportData();break;
+   case "deleteMe":{if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Tocca di nuovo: cancella tutto per sempre";return}deleteMe(b);break}
    case "profile":open({v:"profile"});break;
    case "tab":stopMic();S.stack.length=0;S.tab=v;draw("top");break;
    case "back":back();break;
